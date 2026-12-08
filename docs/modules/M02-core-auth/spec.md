@@ -38,13 +38,15 @@ Menangani siklus autentikasi pengguna (Splash, Login, Register, Lupa Password) s
 ### 3.3 RegisterScreen (`RegisterScreen.js`)
 - Field input: `Nama Lengkap`, `Email`, `No. HP / WhatsApp`, `Password`, `Konfirmasi Password`.
 - Validasi seluruh field wajib diisi dan kecocokan `password === confirmPass`.
-- **Ekstensi v2.0:** Validasi format email, panjang password minimal 8 karakter, dan registrasi default otomatis mendapatkan role `customer` dan disimpan ke daftar `users` di `AppContext`.
+- **Ekstensi v2.0 (Porting Web UX `CustomerAuth.php`):**
+  - Validasi format email, panjang password minimal 6 karakter, dan cek duplikasi email.
+  - Registrasi otomatis mendaftarkan user dengan role `customer` ke `AppContext` dan **auto-login** langsung menuju `MainApp` (atau tujuan `redirect`) disertai pesan selamat datang.
 
 ### 3.4 ForgotPasswordScreen (`ForgotPasswordScreen.js`)
 - Input `Alamat Email Terdaftar`, validasi tidak kosong, tampilkan `Alert` konfirmasi tautan reset telah dikirim, dan tombol kembali ke `Login`.
 
-### 3.5 Role Guard (RBAC Matrix)
-- **Guest:** Dapat melihat `Home`, `Menu`, `ProductDetail`, `About`, `Contact`. Jika menekan tombol `Checkout` atau tab `Orders`/`Profile`, tampilkan modal ajakan *"Silakan Login atau Daftar terlebih dahulu"*.
+### 3.5 Role Guard (RBAC Matrix — Selaras Web `checkCustomerLogin()`)
+- **Guest:** Dapat melihat `Home`, `Menu`, `ProductDetail`, `About`, `Contact`. Jika menekan tombol `Pesan`/`+1`, `Checkout`, `Ulasan`, atau tab `Orders`/`Profile`, sistem menampilkan prompt *"🔒 Silakan masuk terlebih dahulu"* dan mengarahkan ke `LoginScreen` (dengan dukungan `redirect` kembali setelah login).
 - **Customer:** Akses penuh seluruh layar Customer & pengiriman pengajuan kontak/pesanan besar.
 - **Admin:** Akses dashboard operasional, verifikasi pesanan/pembayaran, update tracking & chat, pengecekan pengajuan.
 - **Super Admin (Owner):** Akses seluruh approval final, manajemen role/user Admin, voucher, dan laporan omzet.

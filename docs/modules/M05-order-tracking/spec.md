@@ -38,6 +38,12 @@ Memberikan visibilitas penuh kepada pelanggan mengenai daftar riwayat transaksi,
 - Kartu Alamat Pengantaran (`customerName`, `address`, `zone`).
 - **Modal Chat Kurir:** Riwayat percakapan user ↔ kurir dengan input kirim pesan dan balasan simulasi otomatis (`1500ms`).
 
-## 4. Ekstensi v2.0 (Sinkronisasi dengan Admin)
-- Status pesanan di `OrderTrackScreen` membaca update terbaru dari `AppContext` (`orders`) saat Admin/Kurir mengubah progres pesanan (`step 1` s/d `step 5`), tidak hanya hardcode `1 | 3 | 5`.
+## 4. Ekstensi v2.0 (Porting Web UX `Order.php`, `Chat.php` & `order_history.php`)
+- **Guest Guard (`order_history.php`):** Jika `role === 'guest'`, tampilkan kartu *"Silakan masuk terlebih dahulu"* beserta tombol `Masuk / Daftar` sebelum mengakses riwayat pesanan dan chat kurir.
+- **Lacak Manual Nomor Invoice:** Input khusus lacak nomor invoice (`CENDOL-...` / `INV-...`) dengan tombol `Lacak` langsung menuju `OrderTrackScreen`.
+- **Sinkronisasi 5 Status Web & Foto Bukti (`order_track.php`):**
+  - Mendukung 5 status: `PENDING` (`Menunggu Pembayaran`) → `DIBAYAR` (`Pembayaran Berhasil`) → `SEDANG_DIKIRIM` (`Sedang Dikirim`) → `DIAMBIL` (`Pesanan Telah Diambil` + tampilkan foto bukti `proofPhotoUrl`) → `SELESAI` (`Selesai`).
+- **Real Shared Chat & System Bubbles (`Chat.php` + `order_history.php`):**
+  - Mengganti balasan simulasi `setTimeout` dengan `chatMessages` bersama per invoice di `AppContext`.
+  - Mendukung bubble `customer` (kanan hijau), `kurir` (kiri putih), dan `system` (tengah pill kuning emas otomatis saat status pesanan berubah), serta lampiran gambar di chat.
 - Tombol **"Ajukan Pembatalan / Kendala"** pada pesanan yang belum selesai untuk masuk ke antrean pengecekan Admin (`M06`) dan approval Owner (`M07`).

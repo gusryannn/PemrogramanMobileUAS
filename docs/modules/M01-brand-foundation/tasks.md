@@ -10,3 +10,4 @@
 | `[M01-brand-T04]` | Penyusunan dokumen resmi UI Brand Guide (`COLORS`, tipografi, komponen) | `P0` | `In Review` | `docs/brand-guide.md` |
 | `[M01-brand-T05]` | Ekstraksi komponen UI reusable (`AppButton`, `StatusBadge`, `BrandCard`) sesuai Brand Guide | `P1` | `Ready` | `src/components/` |
 | `[M01-brand-T06]` | Tambah persistensi state dengan `AsyncStorage` pada `AppContext.js` | `P1` | `Ready` | `src/context/AppContext.js` |
+| `[M01-brand-T07]` | Porting Web UX state (5 status `Order.php`, shared `chatMessages` + system bubbles, notifikasi & `assets/images/`) | `P0` | `Ready` | `src/context/AppContext.js`, `assets/images/` |
