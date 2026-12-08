@@ -3,7 +3,68 @@ import { MENU_DATA } from '../data/menuData';
 
 const AppContext = createContext();
 
+const INITIAL_SUBMISSIONS = [
+  {
+    id: 'SUB-20261207-003',
+    userId: 'usr-customer-1',
+    applicantName: 'Gus Ryan',
+    applicantEmail: 'ryanico06@gmail.com',
+    applicantPhone: '085875824679',
+    subject: 'Pesanan dalam Jumlah Banyak',
+    message: 'Katering 60 cup Cendol Durian untuk rapat kantor di Renon.',
+    cupCount: '60 cup',
+    targetLocation: 'Renon, Denpasar',
+    eventDate: '15 Des 2026',
+    status: 'PENDING_ADMIN_CHECK',
+    createdAt: '07 Des 2026, 16:40 WITA',
+    checkedBy: '',
+    adminNotes: '',
+    checkedAt: '',
+    ownerNotes: '',
+    approvedAt: '',
+  },
+  {
+    id: 'SUB-20261205-001',
+    userId: 'usr-customer-1',
+    applicantName: 'Gus Ryan',
+    applicantEmail: 'ryanico06@gmail.com',
+    applicantPhone: '085875824679',
+    subject: 'Pesanan dalam Jumlah Banyak',
+    message: 'Pesan 120 cup Cendol Gula Aren untuk acara keluarga di Kesiman tanggal 20 Des 2026.',
+    cupCount: '120 cup',
+    targetLocation: 'Kesiman, Denpasar',
+    eventDate: '20 Des 2026',
+    status: 'VERIFIED_BY_ADMIN',
+    createdAt: '05 Des 2026, 10:15 WITA',
+    checkedBy: 'Ni Kadek Suniari',
+    adminNotes: 'Stok bahan dan jadwal pengiriman area Kesiman tersedia.',
+    checkedAt: '05 Des 2026, 13:20 WITA',
+    ownerNotes: '',
+    approvedAt: '',
+  },
+  {
+    id: 'SUB-20261128-002',
+    userId: 'usr-customer-1',
+    applicantName: 'Gus Ryan',
+    applicantEmail: 'ryanico06@gmail.com',
+    applicantPhone: '085875824679',
+    subject: 'Kerjasama / Franchise',
+    message: 'Pengajuan kemitraan booth Jungut Fresh Cendol area Sanur.',
+    cupCount: '',
+    targetLocation: 'Sanur, Denpasar',
+    eventDate: '',
+    status: 'APPROVED',
+    createdAt: '28 Nov 2026, 09:00 WITA',
+    checkedBy: 'Ni Kadek Suniari',
+    adminNotes: 'Lokasi strategis dan data pemohon lengkap.',
+    checkedAt: '28 Nov 2026, 14:10 WITA',
+    ownerNotes: 'Disetujui untuk tahap survei lokasi minggu depan.',
+    approvedAt: '29 Nov 2026, 11:00 WITA',
+  },
+];
+
 export const AppProvider = ({ children }) => {
+  const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
   const [cart, setCart] = useState([
     {
       ...MENU_DATA[0],
@@ -89,9 +150,47 @@ export const AppProvider = ({ children }) => {
     clearCart();
   };
 
+  const createSubmission = ({
+    subject,
+    message,
+    applicantName,
+    applicantEmail,
+    applicantPhone = '',
+    cupCount = '',
+    targetLocation = '',
+    eventDate = '',
+    userId = 'usr-customer-1',
+  }) => {
+    const newSubmission = {
+      id: `SUB-${Date.now().toString().slice(-8)}`,
+      userId,
+      applicantName: (applicantName || '').trim(),
+      applicantEmail: (applicantEmail || '').trim().toLowerCase(),
+      applicantPhone: (applicantPhone || '').trim(),
+      subject,
+      message: (message || '').trim(),
+      cupCount: (cupCount || '').trim(),
+      targetLocation: (targetLocation || '').trim(),
+      eventDate: (eventDate || '').trim(),
+      status: 'PENDING_ADMIN_CHECK',
+      createdAt:
+        new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) +
+        ' WITA',
+      checkedBy: '',
+      adminNotes: '',
+      checkedAt: '',
+      ownerNotes: '',
+      approvedAt: '',
+    };
+    setSubmissions((prev) => [newSubmission, ...prev]);
+    return newSubmission;
+  };
+
   return (
     <AppContext.Provider
       value={{
+        submissions,
+        createSubmission,
         cart,
         addToCart,
         updateCartQty,

@@ -4,6 +4,7 @@ import {
   TextInput, TouchableOpacity, StatusBar, Alert,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
+import { useApp } from '../../context/AppContext';
 
 const SUBJECTS = [
   'Pertanyaan Umum',
@@ -12,11 +13,35 @@ const SUBJECTS = [
   'Kritik & Saran',
 ];
 
-export default function ContactScreen() {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+const SUBMISSION_SUBJECTS = [
+  'Pesanan dalam Jumlah Banyak',
+  'Kerjasama / Franchise',
+];
+
+export default function ContactScreen({ navigation }) {
+  const { currentUser, isGuest, createSubmission } = useApp();
+
+  const initialName = !isGuest && currentUser?.name ? currentUser.name : '';
+  const initialEmail = !isGuest && currentUser?.email ? currentUser.email : '';
+  const initialPhone = !isGuest && currentUser?.phone ? currentUser.phone : '';
+
+  const [name, setName] = useState(initialName);
+  const [email, setEmail] = useState(initialEmail);
+  const [phone, setPhone] = useState(initialPhone);
   const [subject, setSubject] = useState(SUBJECTS[0]);
+  const [cupCount, setCupCount] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [targetLocation, setTargetLocation] = useState('');
   const [message, setMessage] = useState('');
+
+  const isSubmissionTopic = SUBMISSION_SUBJECTS.includes(subject);
+
+  const resetSubmissionFields = () => {
+    setMessage('');
+    setCupCount('');
+    setEventDate('');
+    setTargetLocation('');
+  };
 
   const handleSendMessage = () => {
     if (!name.trim() || !email.trim() || !message.trim()) {
@@ -24,9 +49,43 @@ export default function ContactScreen() {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      Alert.alert('Email Tidak Valid', 'Harap masukkan format alamat email yang benar.');
+      return;
+    }
+
+    if (isSubmissionTopic) {
+      const created = createSubmission({
+        subject,
+        message,
+        applicantName: name,
+        applicantEmail: email,
+        applicantPhone: phone,
+        cupCount: subject === 'Pesanan dalam Jumlah Banyak' ? cupCount : '',
+        eventDate: subject === 'Pesanan dalam Jumlah Banyak' ? eventDate : '',
+        targetLocation,
+        userId: currentUser?.id || 'usr-customer-1',
+      });
+
+      resetSubmissionFields();
+
+      Alert.alert(
+        'Pengajuan Terkirim',
+        `Pengajuan ${created.id} untuk "${subject}" telah dicatat dengan status Menunggu Cek Admin (PENDING_ADMIN_CHECK). Anda dapat memantau progresnya di halaman Profil.`,
+        [
+          {
+            text: 'Lihat Status Pengajuan',
+            onPress: () => navigation?.navigate('MainApp', { screen: 'Profile' }),
+          },
+          { text: 'OK', style: 'cancel' },
+        ]
+      );
+      return;
+    }
+
     Alert.alert(
       'Pesan Terkirim',
-      `Terima kasih ${name}, pesan Anda mengenai "${subject}" telah kami terima. Tim kami akan membalas via email secepatnya.`,
+      `Terima kasih ${name.trim()}, pesan Anda mengenai "${subject}" telah kami terima. Tim kami akan membalas via email secepatnya.`,
       [{ text: 'OK', onPress: () => { setMessage(''); } }]
     );
   };
@@ -109,10 +168,66 @@ export default function ContactScreen() {
           ))}
         </View>
 
+        {isSubmissionTopic && (
+          <View style={styles.submissionNotice}>
+            <Text style={styles.submissionNoticeTitle}>
+              📋 Pengajuan Resmi (Cek Admin → Approval Owner)
+            </Text>
+            <Text style={styles.submissionNoticeDesc}>
+              Topik ini akan langsung masuk ke antrean pengecekan Admin dengan status Menunggu Cek Admin dan dapat dipantau di halaman Profil.
+            </Text>
+
+            <Text style={styles.label}>No. WhatsApp / HP</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="08xxxxxxxxxx"
+              placeholderTextColor="#9CA3AF"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+            />
+
+            {subject === 'Pesanan dalam Jumlah Banyak' ? (
+              <>
+                <Text style={styles.label}>Estimasi Jumlah Cup</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Contoh: 100 cup"
+                  placeholderTextColor="#9CA3AF"
+                  value={cupCount}
+                  onChangeText={setCupCount}
+                />
+
+                <Text style={styles.label}>Tanggal Acara</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Contoh: 20 Desember 2026"
+                  placeholderTextColor="#9CA3AF"
+                  value={eventDate}
+                  onChangeText={setEventDate}
+                />
+              </>
+            ) : null}
+
+            <Text style={styles.label}>
+              {subject === 'Kerjasama / Franchise'
+                ? 'Rencana Lokasi Usaha / Outlet'
+                : 'Lokasi Pengiriman (Area Bali)'}
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Contoh: Sanur / Denpasar Timur"
+              placeholderTextColor="#9CA3AF"
+              value={targetLocation}
+              onChangeText={setTargetLocation}
+            />
+          </View>
+        )}
+
         <Text style={styles.label}>Isi Pesan</Text>
         <TextInput
           style={[styles.input, { height: 90 }]}
-          placeholder="Tuliskan detail pertanyaan atau pesanan Anda di sini..."
+          placeholder="Tuliskan detail pertanyaan atau pengajuan Anda di sini..."
           placeholderTextColor="#9CA3AF"
           value={message}
           onChangeText={setMessage}
@@ -120,7 +235,9 @@ export default function ContactScreen() {
         />
 
         <TouchableOpacity style={styles.btnSend} onPress={handleSendMessage} activeOpacity={0.85}>
-          <Text style={styles.btnSendText}>Kirim Pesan Sekarang ✉️</Text>
+          <Text style={styles.btnSendText}>
+            {isSubmissionTopic ? 'Kirim Pengajuan Sekarang 📋' : 'Kirim Pesan Sekarang ✉️'}
+          </Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -199,6 +316,25 @@ const styles = StyleSheet.create({
   subBtnActive: { backgroundColor: COLORS.primaryLight, borderColor: COLORS.primary },
   subText: { fontSize: 11, color: COLORS.gray, fontWeight: '600' },
   subTextActive: { color: COLORS.primaryDark, fontWeight: '700' },
+  submissionNotice: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  submissionNoticeTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#D97706',
+    marginBottom: 4,
+  },
+  submissionNoticeDesc: {
+    fontSize: 11,
+    color: '#92400E',
+    lineHeight: 16,
+  },
   btnSend: {
     backgroundColor: COLORS.primary,
     borderRadius: 12,
@@ -208,4 +344,3 @@ const styles = StyleSheet.create({
   },
   btnSendText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });
-

@@ -8,4 +8,4 @@
 | `[M08-info-T01]` | Implementasi `AboutScreen` dengan cerita brand, bahan pilihan, dan profil tim | `P1` | `Done` | `src/screens/customer/AboutScreen.js` |
 | `[M08-info-T02]` | Implementasi `ContactScreen` dengan lokasi Kesiman, jam operasional, dan form pesan | `P1` | `Done` | `src/screens/customer/ContactScreen.js` |
 | `[M08-profile-T02]` | Hubungkan `ProfileScreen` ke `currentUser`, modal Edit Profil, & daftar Status Pengajuan Saya | `P1` | `Ready` | `src/screens/customer/ProfileScreen.js`, `AppContext.js` |
-| `[M08-info-T03]` | Integrasikan submit `ContactScreen` (Katering / Franchise) ke `AppContext.submissions` untuk cek Admin | `P1` | `Ready` | `src/screens/customer/ContactScreen.js`, `AppContext.js` |
+| `[M08-info-T03]` | Integrasikan submit `ContactScreen` (Katering / Franchise) ke `AppContext.submissions` untuk cek Admin | `P1` | `In Review` | `src/screens/customer/ContactScreen.js`, `AppContext.js` |
