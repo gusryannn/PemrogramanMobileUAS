@@ -7,12 +7,20 @@ import {
   sanitizeUser,
   canAccessRolePermission,
 } from '../data/authData';
+import {
+  INITIAL_CHATS,
+  normalizeOrderStatus,
+  getOrderStatusMeta,
+  buildNotificationsFromOrders,
+} from '../data/orderData';
 
 const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
+  const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
+  const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
 
   const [cart, setCart] = useState([
     {
@@ -32,7 +40,11 @@ export const AppProvider = ({ children }) => {
   const [orders, setOrders] = useState([
     {
       id: 'INV-20261026-001',
+      customerId: 'usr-customer-1',
+      customerName: 'Ryan Gus',
+      customerPhone: '085875824679',
       date: '26 Okt 2026, 14:30 WITA',
+      updatedAt: '2026-10-26T14:30:00+08:00',
       items: [
         { name: 'Cendol Durian', qty: 2, price: 18000 },
         { name: 'Cendol Original', qty: 1, price: 10000 },
@@ -43,10 +55,15 @@ export const AppProvider = ({ children }) => {
       zone: 'Kota Denpasar',
       address: 'Jl. Hayam Wuruk No. 45, Denpasar',
       paymentMethod: 'QRIS',
+      proofPhotoUrl: null,
     },
     {
       id: 'INV-20261020-008',
+      customerId: 'usr-customer-1',
+      customerName: 'Ryan Gus',
+      customerPhone: '085875824679',
       date: '20 Okt 2026, 11:15 WITA',
+      updatedAt: '2026-10-20T12:00:00+08:00',
       items: [
         { name: 'Cendol Campur', qty: 3, price: 15000 },
       ],
@@ -56,6 +73,7 @@ export const AppProvider = ({ children }) => {
       zone: 'Kab. Badung',
       address: 'Jl. Sunset Road No. 88, Kuta',
       paymentMethod: 'Transfer Bank (BCA)',
+      proofPhotoUrl: null,
     },
   ]);
 
@@ -94,9 +112,94 @@ export const AppProvider = ({ children }) => {
     setCart([]);
   };
 
+  const appendChatEntry = (invoiceNumber, entry) => {
+    setChatMessagesByOrder((prev) => ({
+      ...prev,
+      [invoiceNumber]: [...(prev[invoiceNumber] || []), entry],
+    }));
+  };
+
   const addOrder = (orderData) => {
-    setOrders((prev) => [orderData, ...prev]);
+    const nowIso = new Date().toISOString();
+    const normalizedStatus = normalizeOrderStatus(orderData.status);
+    const enrichedOrder = {
+      ...orderData,
+      customerId: orderData.customerId || currentUser?.id || null,
+      status: normalizedStatus,
+      updatedAt: nowIso,
+      proofPhotoUrl: orderData.proofPhotoUrl || null,
+    };
+    setOrders((prev) => [enrichedOrder, ...prev]);
+    appendChatEntry(enrichedOrder.id, {
+      id: `msg-sys-${Date.now()}`,
+      senderType: 'system',
+      senderName: 'Sistem',
+      message: `Pesanan ${enrichedOrder.id} berhasil dibuat dan menunggu konfirmasi.`,
+      imageUri: null,
+      createdAt: nowIso,
+    });
     clearCart();
+  };
+
+  const updateOrderStatus = (invoiceNumber, newStatus, options = {}) => {
+    const meta = getOrderStatusMeta(newStatus);
+    const nowIso = new Date().toISOString();
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== invoiceNumber) return order;
+        return {
+          ...order,
+          status: meta.canonical,
+          statusText: options.statusText || meta.label,
+          proofPhotoUrl: options.proofPhotoUrl ?? order.proofPhotoUrl ?? null,
+          updatedAt: nowIso,
+        };
+      })
+    );
+    if (meta.systemChat) {
+      appendChatEntry(invoiceNumber, {
+        id: `msg-sys-${Date.now()}`,
+        senderType: 'system',
+        senderName: 'Sistem',
+        message: meta.systemChat,
+        imageUri: null,
+        createdAt: nowIso,
+      });
+    }
+  };
+
+  const sendChatMessage = (invoiceNumber, { message = '', imageUri = null }) => {
+    const trimmed = (message || '').trim();
+    if (!invoiceNumber || (!trimmed && !imageUri)) {
+      return { ok: false, error: 'Pesan atau gambar wajib diisi.' };
+    }
+    const isStaff = role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN;
+    const entry = {
+      id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      senderType: isStaff ? 'kurir' : 'customer',
+      senderName: currentUser?.name || (isStaff ? 'Kurir' : 'Pelanggan'),
+      message: trimmed,
+      imageUri,
+      createdAt: new Date().toISOString(),
+    };
+    appendChatEntry(invoiceNumber, entry);
+    return { ok: true, entry };
+  };
+
+  const getOrderChats = (invoiceNumber) => chatMessagesByOrder[invoiceNumber] || [];
+
+  const findOrderByInvoice = (invoiceQuery) => {
+    const target = (invoiceQuery || '').trim().toLowerCase();
+    if (!target) return null;
+    return orders.find((o) => o.id.toLowerCase() === target) || null;
+  };
+
+  const notifications = buildNotificationsFromOrders(orders, lastNotifReadAt);
+  const unreadNotifCount = notifications.filter((n) => n.unread).length;
+
+  const markNotificationsRead = () => {
+    const latestMs = notifications.reduce((max, n) => Math.max(max, n.timeMs), Date.now());
+    setLastNotifReadAt(latestMs);
   };
 
   const role = currentUser?.role || ROLES.GUEST;
@@ -185,6 +288,14 @@ export const AppProvider = ({ children }) => {
         clearCart,
         orders,
         addOrder,
+        updateOrderStatus,
+        findOrderByInvoice,
+        chatMessagesByOrder,
+        getOrderChats,
+        sendChatMessage,
+        notifications,
+        unreadNotifCount,
+        markNotificationsRead,
       }}
     >
       {children}
