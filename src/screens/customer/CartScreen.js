@@ -4,7 +4,7 @@ import {
   TouchableOpacity, Image, TextInput, Alert, StatusBar,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
-import { useApp } from '../../context/AppContext';
+import { useApp, getCartItemKey } from '../../context/AppContext';
 
 export default function CartScreen({ navigation }) {
   const { cart, updateCartQty, removeFromCart } = useApp();
@@ -67,48 +67,51 @@ export default function CartScreen({ navigation }) {
 
         <Text style={styles.sectionHeader}>Daftar Pesanan ({cart.length} item)</Text>
 
-        {cart.map((item) => (
-          <View key={item.id} style={styles.cartCard}>
-            {item.image ? (
-              <Image source={{ uri: item.image }} style={styles.cardImg} />
-            ) : null}
-            <View style={[styles.cardInfo, item.image ? { marginLeft: 12 } : null]}>
-              <View style={styles.cardTopRow}>
-                <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
-                <TouchableOpacity onPress={() => removeFromCart(item.id)}>
-                  <Text style={styles.deleteText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-
-              {item.selectedTopping && (
-                <Text style={styles.cardTopping}>Topping: {item.selectedTopping}</Text>
-              )}
-              {item.note ? <Text style={styles.cardNote}>"{item.note}"</Text> : null}
-
-              <View style={styles.cardBottomRow}>
-                <Text style={styles.cardPrice}>
-                  Rp {(item.price * item.qty).toLocaleString('id-ID')}
-                </Text>
-
-                <View style={styles.qtyBox}>
-                  <TouchableOpacity
-                    style={styles.qtyBtn}
-                    onPress={() => updateCartQty(item.id, -1)}
-                  >
-                    <Text style={styles.qtyBtnText}>-</Text>
+        {cart.map((item) => {
+          const itemKey = getCartItemKey(item);
+          return (
+            <View key={itemKey} style={styles.cartCard}>
+              {item.image ? (
+                <Image source={{ uri: item.image }} style={styles.cardImg} />
+              ) : null}
+              <View style={[styles.cardInfo, item.image ? { marginLeft: 12 } : null]}>
+                <View style={styles.cardTopRow}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
+                  <TouchableOpacity onPress={() => removeFromCart(itemKey)}>
+                    <Text style={styles.deleteText}>✕</Text>
                   </TouchableOpacity>
-                  <Text style={styles.qtyVal}>{item.qty}</Text>
-                  <TouchableOpacity
-                    style={styles.qtyBtn}
-                    onPress={() => updateCartQty(item.id, 1)}
-                  >
-                    <Text style={styles.qtyBtnText}>+</Text>
-                  </TouchableOpacity>
+                </View>
+
+                {item.selectedTopping ? (
+                  <Text style={styles.cardTopping}>Topping: {item.selectedTopping}</Text>
+                ) : null}
+                {item.note ? <Text style={styles.cardNote}>"{item.note}"</Text> : null}
+
+                <View style={styles.cardBottomRow}>
+                  <Text style={styles.cardPrice}>
+                    Rp {(item.price * item.qty).toLocaleString('id-ID')}
+                  </Text>
+
+                  <View style={styles.qtyBox}>
+                    <TouchableOpacity
+                      style={styles.qtyBtn}
+                      onPress={() => updateCartQty(itemKey, -1)}
+                    >
+                      <Text style={styles.qtyBtnText}>-</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.qtyVal}>{item.qty}</Text>
+                    <TouchableOpacity
+                      style={styles.qtyBtn}
+                      onPress={() => updateCartQty(itemKey, 1)}
+                    >
+                      <Text style={styles.qtyBtnText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
 
         <View style={styles.voucherCard}>
           <Text style={styles.voucherLabel}>Punya Kode Promo?</Text>
