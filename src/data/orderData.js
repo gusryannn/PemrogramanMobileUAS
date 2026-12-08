@@ -145,6 +145,41 @@ export function buildNotificationsFromOrders(orders = [], lastReadTimestamp = 0)
     .sort((a, b) => b.timeMs - a.timeMs);
 }
 
+export const SUBMISSION_STATUS = {
+  PENDING_ADMIN_CHECK: 'PENDING_ADMIN_CHECK',
+  VERIFIED_BY_ADMIN: 'VERIFIED_BY_ADMIN',
+  RETURNED_BY_ADMIN: 'RETURNED_BY_ADMIN',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+};
+
+export const SUBMISSION_STATUS_META = {
+  [SUBMISSION_STATUS.PENDING_ADMIN_CHECK]: {
+    label: 'Menunggu Cek Admin',
+    variant: 'warning',
+  },
+  [SUBMISSION_STATUS.VERIFIED_BY_ADMIN]: {
+    label: 'Dicek Admin • Menunggu Owner',
+    variant: 'info',
+  },
+  [SUBMISSION_STATUS.RETURNED_BY_ADMIN]: {
+    label: 'Dikembalikan Admin',
+    variant: 'danger',
+  },
+  [SUBMISSION_STATUS.APPROVED]: {
+    label: 'Disetujui Owner ✓',
+    variant: 'success',
+  },
+  [SUBMISSION_STATUS.REJECTED]: {
+    label: 'Ditolak Owner',
+    variant: 'danger',
+  },
+};
+
+export function getSubmissionStatusMeta(status) {
+  return SUBMISSION_STATUS_META[status] || SUBMISSION_STATUS_META[SUBMISSION_STATUS.PENDING_ADMIN_CHECK];
+}
+
 export const INITIAL_CHATS = {
   'INV-20261026-001': [
     {
