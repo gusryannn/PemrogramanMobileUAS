@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext } from 'react';
+import React, { createContext, useState, useContext, useEffect } from 'react';
 import { MENU_DATA } from '../data/menuData';
 import {
   ROLES,
@@ -15,10 +15,12 @@ import {
   getOrderStatusMeta,
   buildNotificationsFromOrders,
 } from '../data/orderData';
+import { readStoredJson, writeStoredJson, STORAGE_KEYS } from '../utils/storage';
 
 const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
+  const [isHydrated, setIsHydrated] = useState(false);
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
@@ -339,9 +341,52 @@ export const AppProvider = ({ children }) => {
 
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const saved = await readStoredJson(STORAGE_KEYS.APP_STATE, null);
+      if (active && saved) {
+        if (Array.isArray(saved.users) && saved.users.length > 0) setUsers(saved.users);
+        if (saved.currentUser) setCurrentUser(saved.currentUser);
+        if (Array.isArray(saved.cart)) setCart(saved.cart);
+        if (Array.isArray(saved.orders)) setOrders(saved.orders);
+        if (saved.chatMessagesByOrder) setChatMessagesByOrder(saved.chatMessagesByOrder);
+        if (Array.isArray(saved.submissions)) setSubmissions(saved.submissions);
+        if (typeof saved.lastNotifReadAt === 'number') setLastNotifReadAt(saved.lastNotifReadAt);
+      }
+      if (active) setIsHydrated(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeStoredJson(STORAGE_KEYS.APP_STATE, {
+      users,
+      currentUser,
+      cart,
+      orders,
+      chatMessagesByOrder,
+      submissions,
+      lastNotifReadAt,
+    });
+  }, [
+    isHydrated,
+    users,
+    currentUser,
+    cart,
+    orders,
+    chatMessagesByOrder,
+    submissions,
+    lastNotifReadAt,
+  ]);
+
   return (
     <AppContext.Provider
       value={{
+        isHydrated,
         currentUser,
         role,
         isGuest,
