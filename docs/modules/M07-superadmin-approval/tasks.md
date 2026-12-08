@@ -1,5 +1,7 @@
 # Tasks: M07 — Super Admin / Owner Approval & Manajemen Usaha
 
+**PIC Modul:** Sintya (`@sintya23`)
+
 | Task ID | Judul Task | Prioritas | Status | Target File / Artifact |
 |---------|------------|-----------|--------|------------------------|
 | `[M07-superadmin-T01]` | Buat `SuperAdminTabNavigator` dan integrasi route role `super_admin` di `AppNavigator.js` | `P0` | `Backlog` | `src/navigation/AppNavigator.js` |

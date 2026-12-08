@@ -1,5 +1,7 @@
 # Tasks: M02 — Core Auth & Role-Based Access Control (4 Role)
 
+**PIC Modul:** Ryan (`@gusryannn`)
+
 | Task ID | Judul Task | Prioritas | Status | Target File / Artifact |
 |---------|------------|-----------|--------|------------------------|
 | `[M02-core-auth-T01]` | Implementasi `SplashScreen` dengan animasi fade/scale dan auto-redirect | `P0` | `Done` | `src/screens/auth/SplashScreen.js` |

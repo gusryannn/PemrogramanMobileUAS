@@ -1,5 +1,7 @@
 # Tasks: M08 — Profil Pengguna, Tentang Kami & Kontak / Pengajuan
 
+**PIC Modul:** Sintya (`@sintya23`)
+
 | Task ID | Judul Task | Prioritas | Status | Target File / Artifact |
 |---------|------------|-----------|--------|------------------------|
 | `[M08-profile-T01]` | Implementasi `ProfileScreen` dengan info akun, statistik, menu preferensi, dan konfirmasi logout | `P0` | `Done` | `src/screens/customer/ProfileScreen.js` |
