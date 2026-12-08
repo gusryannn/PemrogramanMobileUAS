@@ -8,11 +8,19 @@ import {
   canAccessRolePermission,
 } from '../data/authData';
 import {
+  ORDER_STATUS,
   INITIAL_CHATS,
   normalizeOrderStatus,
   getOrderStatusMeta,
   buildNotificationsFromOrders,
 } from '../data/orderData';
+
+const NEXT_ORDER_STATUS = {
+  [ORDER_STATUS.PENDING]: ORDER_STATUS.DIBAYAR,
+  [ORDER_STATUS.DIBAYAR]: ORDER_STATUS.SEDANG_DIKIRIM,
+  [ORDER_STATUS.SEDANG_DIKIRIM]: ORDER_STATUS.DIAMBIL,
+  [ORDER_STATUS.DIAMBIL]: ORDER_STATUS.SELESAI,
+};
 
 const AppContext = createContext();
 
@@ -38,6 +46,25 @@ export const AppProvider = ({ children }) => {
   ]);
 
   const [orders, setOrders] = useState([
+    {
+      id: 'INV-20261027-002',
+      customerId: 'usr-customer-1',
+      customerName: 'Ryan Gus',
+      customerPhone: '085875824679',
+      date: '27 Okt 2026, 09:15 WITA',
+      updatedAt: '2026-10-27T09:15:00+08:00',
+      items: [
+        { name: 'Cendol Gula Aren', qty: 2, price: 15000 },
+        { name: 'Es Kelapa Muda', qty: 1, price: 12000 },
+      ],
+      total: 47000,
+      status: ORDER_STATUS.PENDING,
+      statusText: 'Menunggu Verifikasi Pembayaran',
+      zone: 'Kota Denpasar (Pusat)',
+      address: 'Jl. Turi No. 21, Kesiman, Denpasar',
+      paymentMethod: 'QRIS (Gopay, OVO, Dana, ShopeePay)',
+      proofPhotoUrl: null,
+    },
     {
       id: 'INV-20261026-001',
       customerId: 'usr-customer-1',
@@ -142,16 +169,25 @@ export const AppProvider = ({ children }) => {
   };
 
   const updateOrderStatus = (invoiceNumber, newStatus, options = {}) => {
+    if (!invoiceNumber) {
+      return { ok: false, error: 'Nomor invoice wajib diisi.' };
+    }
     const meta = getOrderStatusMeta(newStatus);
     const nowIso = new Date().toISOString();
+    let matched = false;
     setOrders((prev) =>
       prev.map((order) => {
         if (order.id !== invoiceNumber) return order;
+        matched = true;
         return {
           ...order,
           status: meta.canonical,
           statusText: options.statusText || meta.label,
           proofPhotoUrl: options.proofPhotoUrl ?? order.proofPhotoUrl ?? null,
+          verifiedBy:
+            meta.canonical === ORDER_STATUS.DIBAYAR
+              ? options.verifiedBy || currentUser?.name || 'Admin Operasional'
+              : order.verifiedBy,
           updatedAt: nowIso,
         };
       })
@@ -166,17 +202,32 @@ export const AppProvider = ({ children }) => {
         createdAt: nowIso,
       });
     }
+    return { ok: true, matched, status: meta.canonical };
   };
 
-  const sendChatMessage = (invoiceNumber, { message = '', imageUri = null }) => {
+  const advanceOrderStatus = (invoiceNumber, options = {}) => {
+    const target = orders.find((o) => o.id === invoiceNumber);
+    if (!target) {
+      return { ok: false, error: 'Pesanan tidak ditemukan.' };
+    }
+    const currentCanonical = normalizeOrderStatus(target.status);
+    const nextStatus = NEXT_ORDER_STATUS[currentCanonical];
+    if (!nextStatus) {
+      return { ok: false, error: 'Pesanan sudah berstatus Selesai.' };
+    }
+    return updateOrderStatus(invoiceNumber, nextStatus, options);
+  };
+
+  const sendChatMessage = (invoiceNumber, { message = '', imageUri = null, senderType = null }) => {
     const trimmed = (message || '').trim();
     if (!invoiceNumber || (!trimmed && !imageUri)) {
       return { ok: false, error: 'Pesan atau gambar wajib diisi.' };
     }
-    const isStaff = role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN;
+    const isStaff =
+      senderType === 'kurir' || role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN;
     const entry = {
       id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      senderType: isStaff ? 'kurir' : 'customer',
+      senderType: senderType || (isStaff ? 'kurir' : 'customer'),
       senderName: currentUser?.name || (isStaff ? 'Kurir' : 'Pelanggan'),
       message: trimmed,
       imageUri,
@@ -289,6 +340,7 @@ export const AppProvider = ({ children }) => {
         orders,
         addOrder,
         updateOrderStatus,
+        advanceOrderStatus,
         findOrderByInvoice,
         chatMessagesByOrder,
         getOrderChats,
