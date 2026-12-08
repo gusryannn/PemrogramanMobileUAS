@@ -19,13 +19,56 @@ import { readStoredJson, writeStoredJson, STORAGE_KEYS } from '../utils/storage'
 
 const AppContext = createContext();
 
+export const INITIAL_SUBMISSIONS = [
+  {
+    id: 'SUB-20261207-003',
+    type: 'CATERING',
+    userId: 'usr-customer-1',
+    applicantName: 'Gus Ryan',
+    applicantEmail: 'ryanico06@gmail.com',
+    applicantPhone: '085875824679',
+    subject: 'Pesanan dalam Jumlah Banyak',
+    message: 'Katering 60 cup Cendol Durian untuk rapat kantor di Renon.',
+    cupCount: '60 cup',
+    targetLocation: 'Renon, Denpasar',
+    eventDate: '15 Des 2026',
+    status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
+    checkedBy: '',
+    adminNotes: '',
+    checkedAt: '',
+    ownerNotes: '',
+    createdAt: '2026-12-07T08:40:00.000Z',
+    updatedAt: '2026-12-07T08:40:00.000Z',
+  },
+  {
+    id: 'SUB-20261206-002',
+    type: 'FRANCHISE',
+    userId: 'usr-customer-1',
+    applicantName: 'Made Wijaya',
+    applicantEmail: 'made.wijaya@bali.id',
+    applicantPhone: '081999112233',
+    subject: 'Kerjasama / Franchise',
+    message: 'Minat membuka outlet kemitraan Jungut Fresh Cendol di area Ubud.',
+    cupCount: '',
+    targetLocation: 'Ubud, Kab. Gianyar',
+    eventDate: '',
+    status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
+    checkedBy: '',
+    adminNotes: '',
+    checkedAt: '',
+    ownerNotes: '',
+    createdAt: '2026-12-06T10:15:00.000Z',
+    updatedAt: '2026-12-06T10:15:00.000Z',
+  },
+];
+
 export const AppProvider = ({ children }) => {
   const [isHydrated, setIsHydrated] = useState(false);
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
-  const [submissions, setSubmissions] = useState([]);
+  const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
 
   const [cart, setCart] = useState([
     {
@@ -248,16 +291,36 @@ export const AppProvider = ({ children }) => {
   };
 
   const verifySubmissionByAdmin = (submissionId, { approved = true, adminNotes = '' } = {}) => {
+    const trimmedNotes = String(adminNotes || '').trim();
+    if (!approved && !trimmedNotes) {
+      return {
+        ok: false,
+        error: 'Catatan pemeriksaan wajib diisi saat meminta revisi atau menolak awal.',
+      };
+    }
+    const target = submissions.find((s) => s.id === submissionId);
+    if (!target) {
+      return { ok: false, error: 'Pengajuan tidak ditemukan.' };
+    }
+    const nowIso = new Date().toISOString();
     const nextStatus = approved
       ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
       : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
-          ? { ...s, status: nextStatus, adminNotes, updatedAt: new Date().toISOString() }
+          ? {
+              ...s,
+              status: nextStatus,
+              adminNotes: trimmedNotes,
+              checkedBy: currentUser?.name || 'Admin Operasional',
+              checkedAt: nowIso,
+              updatedAt: nowIso,
+            }
           : s
       )
     );
+    return { ok: true, status: nextStatus };
   };
 
   const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
