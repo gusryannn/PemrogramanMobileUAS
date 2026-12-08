@@ -64,7 +64,7 @@ export default function ContactScreen({ navigation }) {
         cupCount: subject === 'Pesanan dalam Jumlah Banyak' ? cupCount : '',
         eventDate: subject === 'Pesanan dalam Jumlah Banyak' ? eventDate : '',
         targetLocation,
-        userId: currentUser?.id || 'usr-customer-1',
+        userId: currentUser?.id || null,
       });
 
       resetSubmissionFields();

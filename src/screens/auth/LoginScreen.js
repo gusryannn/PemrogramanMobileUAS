@@ -4,18 +4,50 @@ import {
   ScrollView, StatusBar, KeyboardAvoidingView, Platform, Alert,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
+import { ROLES, ROLE_LABELS } from '../../data/authData';
+import { useApp } from '../../context/AppContext';
+import { navigateAfterLogin } from '../../hooks/useAuthGuard';
 
-export default function LoginScreen({ navigation }) {
+const DEMO_ROLES = [
+  { role: ROLES.CUSTOMER, icon: '👤', label: 'Pelanggan' },
+  { role: ROLES.ADMIN, icon: '🛡️', label: 'Admin' },
+  { role: ROLES.SUPER_ADMIN, icon: '👑', label: 'Owner' },
+];
+
+export default function LoginScreen({ route, navigation }) {
+  const { loginWithCredentials, loginAsGuest, loginWithRole } = useApp();
+  const redirectTo = route?.params?.redirectTo || 'MainApp';
+  const redirectParams = route?.params?.redirectParams;
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
 
   const handleLogin = () => {
-    if (!email || !password) {
-      Alert.alert('Peringatan', 'Email dan password wajib diisi.');
+    const result = loginWithCredentials(email, password);
+    if (!result.ok) {
+      Alert.alert('Peringatan', result.error);
       return;
     }
+    navigateAfterLogin(navigation, redirectTo, redirectParams);
+  };
+
+  const handleGuestLogin = () => {
+    loginAsGuest();
     navigation.replace('MainApp');
+  };
+
+  const handleDemoRole = (targetRole) => {
+    const result = loginWithRole(targetRole);
+    if (!result.ok) {
+      Alert.alert('Peringatan', result.error);
+      return;
+    }
+    Alert.alert(
+      'Berhasil Masuk',
+      `Masuk sebagai ${result.user.name} (${ROLE_LABELS[result.user.role]}).`,
+      [{ text: 'Lanjutkan', onPress: () => navigateAfterLogin(navigation, redirectTo, redirectParams) }]
+    );
   };
 
   return (
@@ -69,14 +101,31 @@ export default function LoginScreen({ navigation }) {
             <View style={styles.divider} />
           </View>
 
-          <TouchableOpacity style={styles.btnGuest} onPress={() => navigation.replace('MainApp')} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.btnGuest} onPress={handleGuestLogin} activeOpacity={0.85}>
             <Text style={styles.btnGuestText}>Masuk Sebagai Tamu</Text>
           </TouchableOpacity>
+
+          <View style={styles.demoSection}>
+            <Text style={styles.demoTitle}>Akses Cepat Demo (4 Role):</Text>
+            <View style={styles.demoRow}>
+              {DEMO_ROLES.map((item) => (
+                <TouchableOpacity
+                  key={item.role}
+                  style={styles.demoBtn}
+                  onPress={() => handleDemoRole(item.role)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.demoIcon}>{item.icon}</Text>
+                  <Text style={styles.demoLabel}>{item.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
         </View>
 
         <View style={styles.registerRow}>
           <Text style={styles.registerText}>Belum punya akun? </Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+          <TouchableOpacity onPress={() => navigation.navigate('Register', { redirectTo, redirectParams })}>
             <Text style={styles.registerLink}>Daftar Sekarang</Text>
           </TouchableOpacity>
         </View>
@@ -137,6 +186,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   btnGuestText: { color: COLORS.primary, fontSize: 15, fontWeight: '700' },
+  demoSection: {
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.grayBorder,
+  },
+  demoTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.gray,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  demoRow: { flexDirection: 'row', gap: 8 },
+  demoBtn: {
+    flex: 1,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.grayBorder,
+  },
+  demoIcon: { fontSize: 16, marginBottom: 2 },
+  demoLabel: { fontSize: 11, fontWeight: '700', color: COLORS.primaryDark },
   registerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
   registerText: { fontSize: 14, color: COLORS.gray },
   registerLink: { fontSize: 14, color: COLORS.primary, fontWeight: '700' },

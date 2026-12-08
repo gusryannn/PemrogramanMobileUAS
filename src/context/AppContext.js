@@ -1,70 +1,30 @@
 import React, { createContext, useState, useContext } from 'react';
 import { MENU_DATA } from '../data/menuData';
+import {
+  ROLES,
+  GUEST_USER,
+  INITIAL_USERS,
+  sanitizeUser,
+  canAccessRolePermission,
+  validateRegistrationForm,
+} from '../data/authData';
+import {
+  INITIAL_CHATS,
+  SUBMISSION_STATUS,
+  normalizeOrderStatus,
+  getOrderStatusMeta,
+  buildNotificationsFromOrders,
+} from '../data/orderData';
 
 const AppContext = createContext();
 
-const INITIAL_SUBMISSIONS = [
-  {
-    id: 'SUB-20261207-003',
-    userId: 'usr-customer-1',
-    applicantName: 'Gus Ryan',
-    applicantEmail: 'ryanico06@gmail.com',
-    applicantPhone: '085875824679',
-    subject: 'Pesanan dalam Jumlah Banyak',
-    message: 'Katering 60 cup Cendol Durian untuk rapat kantor di Renon.',
-    cupCount: '60 cup',
-    targetLocation: 'Renon, Denpasar',
-    eventDate: '15 Des 2026',
-    status: 'PENDING_ADMIN_CHECK',
-    createdAt: '07 Des 2026, 16:40 WITA',
-    checkedBy: '',
-    adminNotes: '',
-    checkedAt: '',
-    ownerNotes: '',
-    approvedAt: '',
-  },
-  {
-    id: 'SUB-20261205-001',
-    userId: 'usr-customer-1',
-    applicantName: 'Gus Ryan',
-    applicantEmail: 'ryanico06@gmail.com',
-    applicantPhone: '085875824679',
-    subject: 'Pesanan dalam Jumlah Banyak',
-    message: 'Pesan 120 cup Cendol Gula Aren untuk acara keluarga di Kesiman tanggal 20 Des 2026.',
-    cupCount: '120 cup',
-    targetLocation: 'Kesiman, Denpasar',
-    eventDate: '20 Des 2026',
-    status: 'VERIFIED_BY_ADMIN',
-    createdAt: '05 Des 2026, 10:15 WITA',
-    checkedBy: 'Ni Kadek Suniari',
-    adminNotes: 'Stok bahan dan jadwal pengiriman area Kesiman tersedia.',
-    checkedAt: '05 Des 2026, 13:20 WITA',
-    ownerNotes: '',
-    approvedAt: '',
-  },
-  {
-    id: 'SUB-20261128-002',
-    userId: 'usr-customer-1',
-    applicantName: 'Gus Ryan',
-    applicantEmail: 'ryanico06@gmail.com',
-    applicantPhone: '085875824679',
-    subject: 'Kerjasama / Franchise',
-    message: 'Pengajuan kemitraan booth Jungut Fresh Cendol area Sanur.',
-    cupCount: '',
-    targetLocation: 'Sanur, Denpasar',
-    eventDate: '',
-    status: 'APPROVED',
-    createdAt: '28 Nov 2026, 09:00 WITA',
-    checkedBy: 'Ni Kadek Suniari',
-    adminNotes: 'Lokasi strategis dan data pemohon lengkap.',
-    checkedAt: '28 Nov 2026, 14:10 WITA',
-    ownerNotes: 'Disetujui untuk tahap survei lokasi minggu depan.',
-    approvedAt: '29 Nov 2026, 11:00 WITA',
-  },
-];
-
 export const AppProvider = ({ children }) => {
-  const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
+  const [users, setUsers] = useState(INITIAL_USERS);
+  const [currentUser, setCurrentUser] = useState(GUEST_USER);
+  const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
+  const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
+  const [submissions, setSubmissions] = useState([]);
+
   const [cart, setCart] = useState([
     {
       ...MENU_DATA[0],
@@ -83,7 +43,11 @@ export const AppProvider = ({ children }) => {
   const [orders, setOrders] = useState([
     {
       id: 'INV-20261026-001',
+      customerId: 'usr-customer-1',
+      customerName: 'Ryan Gus',
+      customerPhone: '085875824679',
       date: '26 Okt 2026, 14:30 WITA',
+      updatedAt: '2026-10-26T14:30:00+08:00',
       items: [
         { name: 'Cendol Durian', qty: 2, price: 18000 },
         { name: 'Cendol Original', qty: 1, price: 10000 },
@@ -94,10 +58,15 @@ export const AppProvider = ({ children }) => {
       zone: 'Kota Denpasar',
       address: 'Jl. Hayam Wuruk No. 45, Denpasar',
       paymentMethod: 'QRIS',
+      proofPhotoUrl: null,
     },
     {
       id: 'INV-20261020-008',
+      customerId: 'usr-customer-1',
+      customerName: 'Ryan Gus',
+      customerPhone: '085875824679',
       date: '20 Okt 2026, 11:15 WITA',
+      updatedAt: '2026-10-20T12:00:00+08:00',
       items: [
         { name: 'Cendol Campur', qty: 3, price: 15000 },
       ],
@@ -107,6 +76,7 @@ export const AppProvider = ({ children }) => {
       zone: 'Kab. Badung',
       address: 'Jl. Sunset Road No. 88, Kuta',
       paymentMethod: 'Transfer Bank (BCA)',
+      proofPhotoUrl: null,
     },
   ]);
 
@@ -145,9 +115,134 @@ export const AppProvider = ({ children }) => {
     setCart([]);
   };
 
+  const appendChatEntry = (invoiceNumber, entry) => {
+    setChatMessagesByOrder((prev) => ({
+      ...prev,
+      [invoiceNumber]: [...(prev[invoiceNumber] || []), entry],
+    }));
+  };
+
   const addOrder = (orderData) => {
-    setOrders((prev) => [orderData, ...prev]);
+    const nowIso = new Date().toISOString();
+    const normalizedStatus = normalizeOrderStatus(orderData.status);
+    const enrichedOrder = {
+      ...orderData,
+      customerId: orderData.customerId || currentUser?.id || null,
+      status: normalizedStatus,
+      updatedAt: nowIso,
+      proofPhotoUrl: orderData.proofPhotoUrl || null,
+    };
+    setOrders((prev) => [enrichedOrder, ...prev]);
+    appendChatEntry(enrichedOrder.id, {
+      id: `msg-sys-${Date.now()}`,
+      senderType: 'system',
+      senderName: 'Sistem',
+      message: `Pesanan ${enrichedOrder.id} berhasil dibuat dan menunggu konfirmasi.`,
+      imageUri: null,
+      createdAt: nowIso,
+    });
     clearCart();
+  };
+
+  const updateOrderStatus = (invoiceNumber, newStatus, options = {}) => {
+    const meta = getOrderStatusMeta(newStatus);
+    const nowIso = new Date().toISOString();
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== invoiceNumber) return order;
+        return {
+          ...order,
+          status: meta.canonical,
+          statusText: options.statusText || meta.label,
+          proofPhotoUrl: options.proofPhotoUrl ?? order.proofPhotoUrl ?? null,
+          updatedAt: nowIso,
+        };
+      })
+    );
+    if (meta.systemChat) {
+      appendChatEntry(invoiceNumber, {
+        id: `msg-sys-${Date.now()}`,
+        senderType: 'system',
+        senderName: 'Sistem',
+        message: meta.systemChat,
+        imageUri: null,
+        createdAt: nowIso,
+      });
+    }
+  };
+
+  const sendChatMessage = (invoiceNumber, { message = '', imageUri = null }) => {
+    const trimmed = (message || '').trim();
+    if (!invoiceNumber || (!trimmed && !imageUri)) {
+      return { ok: false, error: 'Pesan atau gambar wajib diisi.' };
+    }
+    const isStaff = role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN;
+    const entry = {
+      id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      senderType: isStaff ? 'kurir' : 'customer',
+      senderName: currentUser?.name || (isStaff ? 'Kurir' : 'Pelanggan'),
+      message: trimmed,
+      imageUri,
+      createdAt: new Date().toISOString(),
+    };
+    appendChatEntry(invoiceNumber, entry);
+    return { ok: true, entry };
+  };
+
+  const getOrderChats = (invoiceNumber) => chatMessagesByOrder[invoiceNumber] || [];
+
+  const findOrderByInvoice = (invoiceQuery) => {
+    const target = (invoiceQuery || '').trim().toLowerCase();
+    if (!target) return null;
+    return orders.find((o) => o.id.toLowerCase() === target) || null;
+  };
+
+  const notifications = buildNotificationsFromOrders(orders, lastNotifReadAt);
+  const unreadNotifCount = notifications.filter((n) => n.unread).length;
+
+  const markNotificationsRead = () => {
+    const latestMs = notifications.reduce((max, n) => Math.max(max, n.timeMs), Date.now());
+    setLastNotifReadAt(latestMs);
+  };
+
+  const createOrderRefundSubmission = ({ invoiceNumber, reason }) => {
+    const trimmedReason = (reason || '').trim();
+    if (!invoiceNumber || trimmedReason.length < 5) {
+      return { ok: false, error: 'Alasan pembatalan/refund minimal 5 karakter.' };
+    }
+    const existing = submissions.find(
+      (s) => s.type === 'REFUND_CANCEL' && s.invoiceNumber === invoiceNumber
+    );
+    if (existing) {
+      return { ok: false, error: 'Pengajuan pembatalan/refund untuk invoice ini sudah ada.' };
+    }
+    const targetOrder = orders.find((o) => o.id === invoiceNumber);
+    const nowIso = new Date().toISOString();
+    const record = {
+      id: `SUB-${Date.now()}`,
+      type: 'REFUND_CANCEL',
+      invoiceNumber,
+      customerId: currentUser?.id || null,
+      customerName: currentUser?.name || targetOrder?.customerName || 'Pelanggan',
+      customerPhone: currentUser?.phone || targetOrder?.customerPhone || '',
+      amount: targetOrder?.total || 0,
+      reason: trimmedReason,
+      status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
+      adminNotes: '',
+      ownerNotes: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    setSubmissions((prev) => [record, ...prev]);
+    appendChatEntry(invoiceNumber, {
+      id: `msg-sys-${Date.now()}`,
+      senderType: 'system',
+      senderName: 'Sistem',
+      message: 'Pengajuan pembatalan/refund dikirim ke antrean pengecekan Admin.',
+      imageUri: null,
+      createdAt: nowIso,
+    });
+    return { ok: true, submission: record };
   };
 
   const createSubmission = ({
@@ -159,38 +254,140 @@ export const AppProvider = ({ children }) => {
     cupCount = '',
     targetLocation = '',
     eventDate = '',
-    userId = 'usr-customer-1',
+    userId,
   }) => {
-    const newSubmission = {
-      id: `SUB-${Date.now().toString().slice(-8)}`,
-      userId,
-      applicantName: (applicantName || '').trim(),
-      applicantEmail: (applicantEmail || '').trim().toLowerCase(),
-      applicantPhone: (applicantPhone || '').trim(),
+    const nowIso = new Date().toISOString();
+    const isFranchise = subject === 'Kerjasama / Franchise';
+    const record = {
+      id: `SUB-${Date.now()}`,
+      type: isFranchise ? 'FRANCHISE' : 'CATERING',
       subject,
+      customerId: userId ?? currentUser?.id ?? null,
+      customerName: (applicantName || currentUser?.name || '').trim(),
+      customerEmail: (applicantEmail || currentUser?.email || '').trim().toLowerCase(),
+      customerPhone: (applicantPhone || currentUser?.phone || '').trim(),
       message: (message || '').trim(),
+      reason: (message || '').trim(),
       cupCount: (cupCount || '').trim(),
       targetLocation: (targetLocation || '').trim(),
       eventDate: (eventDate || '').trim(),
-      status: 'PENDING_ADMIN_CHECK',
-      createdAt:
-        new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) +
-        ' WITA',
-      checkedBy: '',
+      status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
       adminNotes: '',
-      checkedAt: '',
       ownerNotes: '',
-      approvedAt: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
-    setSubmissions((prev) => [newSubmission, ...prev]);
-    return newSubmission;
+    setSubmissions((prev) => [record, ...prev]);
+    return record;
   };
+
+  const verifySubmissionByAdmin = (submissionId, { approved = true, adminNotes = '' } = {}) => {
+    const nextStatus = approved
+      ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
+      : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === submissionId
+          ? { ...s, status: nextStatus, adminNotes, updatedAt: new Date().toISOString() }
+          : s
+      )
+    );
+  };
+
+  const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
+    const nextStatus = approved ? SUBMISSION_STATUS.APPROVED : SUBMISSION_STATUS.REJECTED;
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === submissionId
+          ? { ...s, status: nextStatus, ownerNotes, updatedAt: new Date().toISOString() }
+          : s
+      )
+    );
+  };
+
+  const role = currentUser?.role || ROLES.GUEST;
+  const isGuest = role === ROLES.GUEST;
+
+  const applyAuthenticatedUser = (user) => {
+    const safeUser = sanitizeUser(user);
+    setCurrentUser(safeUser);
+    return { ok: true, user: safeUser };
+  };
+
+  const loginAsGuest = () => applyAuthenticatedUser(GUEST_USER);
+
+  const loginWithRole = (targetRole) => {
+    if (targetRole === ROLES.GUEST) {
+      return loginAsGuest();
+    }
+    const matched = users.find((u) => u.role === targetRole);
+    if (!matched) {
+      return { ok: false, error: 'Role tidak ditemukan.' };
+    }
+    return applyAuthenticatedUser(matched);
+  };
+
+  const loginWithCredentials = (identifier, password) => {
+    const normalized = (identifier || '').trim().toLowerCase();
+    if (!normalized || !password) {
+      return { ok: false, error: 'Email/username dan password wajib diisi.' };
+    }
+    const matched = users.find(
+      (u) =>
+        (u.email.toLowerCase() === normalized || u.name.toLowerCase() === normalized) &&
+        u.password === password
+    );
+    if (!matched) {
+      return { ok: false, error: 'Email atau password tidak sesuai.' };
+    }
+    return applyAuthenticatedUser(matched);
+  };
+
+  const registerCustomer = ({ name, email, phone, password, confirmPass, autoLogin = true }) => {
+    const check = validateRegistrationForm({ name, email, phone, password, confirmPass });
+    if (!check.valid) {
+      return { ok: false, error: check.error };
+    }
+    const { values } = check;
+    const exists = users.some((u) => u.email.toLowerCase() === values.email);
+    if (exists) {
+      return { ok: false, error: 'Email sudah terdaftar. Silakan login.' };
+    }
+    const newUser = {
+      id: `usr-customer-${Date.now()}`,
+      name: values.name,
+      email: values.email,
+      phone: values.phone,
+      password: values.password,
+      role: ROLES.CUSTOMER,
+      badge: 'Pelanggan Baru',
+    };
+    setUsers((prev) => [...prev, newUser]);
+    if (autoLogin) {
+      return applyAuthenticatedUser(newUser);
+    }
+    return { ok: true, user: sanitizeUser(newUser) };
+  };
+
+  const logout = () => {
+    setCurrentUser(GUEST_USER);
+  };
+
+  const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
   return (
     <AppContext.Provider
       value={{
-        submissions,
-        createSubmission,
+        currentUser,
+        role,
+        isGuest,
+        users: users.map(sanitizeUser),
+        loginAsGuest,
+        loginWithRole,
+        loginWithCredentials,
+        registerCustomer,
+        logout,
+        hasPermission,
         cart,
         addToCart,
         updateCartQty,
@@ -198,6 +395,19 @@ export const AppProvider = ({ children }) => {
         clearCart,
         orders,
         addOrder,
+        updateOrderStatus,
+        findOrderByInvoice,
+        chatMessagesByOrder,
+        getOrderChats,
+        sendChatMessage,
+        notifications,
+        unreadNotifCount,
+        markNotificationsRead,
+        submissions,
+        createSubmission,
+        createOrderRefundSubmission,
+        verifySubmissionByAdmin,
+        approveSubmissionByOwner,
       }}
     >
       {children}
