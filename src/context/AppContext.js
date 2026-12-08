@@ -6,6 +6,7 @@ import {
   INITIAL_USERS,
   sanitizeUser,
   canAccessRolePermission,
+  validateRegistrationForm,
 } from '../data/authData';
 import {
   INITIAL_CHATS,
@@ -240,25 +241,29 @@ export const AppProvider = ({ children }) => {
     return applyAuthenticatedUser(matched);
   };
 
-  const registerCustomer = ({ name, email, phone, password }) => {
-    const normalizedEmail = (email || '').trim().toLowerCase();
-    if (!name?.trim() || !normalizedEmail || !phone?.trim() || !password) {
-      return { ok: false, error: 'Semua field wajib diisi.' };
+  const registerCustomer = ({ name, email, phone, password, confirmPass, autoLogin = true }) => {
+    const check = validateRegistrationForm({ name, email, phone, password, confirmPass });
+    if (!check.valid) {
+      return { ok: false, error: check.error };
     }
-    const exists = users.some((u) => u.email.toLowerCase() === normalizedEmail);
+    const { values } = check;
+    const exists = users.some((u) => u.email.toLowerCase() === values.email);
     if (exists) {
-      return { ok: false, error: 'Email sudah terdaftar.' };
+      return { ok: false, error: 'Email sudah terdaftar. Silakan login.' };
     }
     const newUser = {
       id: `usr-customer-${Date.now()}`,
-      name: name.trim(),
-      email: normalizedEmail,
-      phone: phone.trim(),
-      password,
+      name: values.name,
+      email: values.email,
+      phone: values.phone,
+      password: values.password,
       role: ROLES.CUSTOMER,
       badge: 'Pelanggan Baru',
     };
     setUsers((prev) => [...prev, newUser]);
+    if (autoLogin) {
+      return applyAuthenticatedUser(newUser);
+    }
     return { ok: true, user: sanitizeUser(newUser) };
   };
 
