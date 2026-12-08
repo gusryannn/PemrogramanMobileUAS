@@ -14,6 +14,14 @@ import { useApp } from '../../context/AppContext';
 
 const SAMPLE_PROOF_ASSET = require('../../../assets/images/campur.jpeg');
 
+/**
+ * Resolve bundled asset, demo placeholder, or remote/file image URI into an Image source.
+ */
+function resolveImageSource(uri) {
+  if (!uri || uri === 'demo-proof') return SAMPLE_PROOF_ASSET;
+  return typeof uri === 'string' ? { uri } : uri;
+}
+
 function formatMsgTime(isoStr) {
   if (!isoStr) return '';
   const d = new Date(isoStr);
@@ -134,11 +142,7 @@ export default function OrderTrackScreen({ route }) {
                     <View style={styles.proofBox}>
                       <Text style={styles.proofLabel}>📷 Foto Bukti Penerimaan</Text>
                       <Image
-                        source={
-                          typeof liveOrder.proofPhotoUrl === 'string'
-                            ? { uri: liveOrder.proofPhotoUrl }
-                            : liveOrder.proofPhotoUrl
-                        }
+                        source={resolveImageSource(liveOrder.proofPhotoUrl)}
                         style={styles.proofImage}
                       />
                     </View>
@@ -201,7 +205,7 @@ export default function OrderTrackScreen({ route }) {
                       {isCustomer ? 'Anda' : m.senderName}
                     </Text>
                     {m.imageUri ? (
-                      <Image source={SAMPLE_PROOF_ASSET} style={styles.chatImage} />
+                      <Image source={resolveImageSource(m.imageUri)} style={styles.chatImage} />
                     ) : null}
                     {m.message ? (
                       <Text
