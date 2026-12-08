@@ -19,13 +19,98 @@ import { readStoredJson, writeStoredJson, STORAGE_KEYS } from '../utils/storage'
 
 const AppContext = createContext();
 
+const INITIAL_ADDRESSES = [
+  {
+    id: 'addr-1',
+    label: 'Rumah Utama',
+    recipient: 'Ryan Gus',
+    phone: '085875824679',
+    zone: 'Kota Denpasar (Pusat)',
+    address: 'Jl. Hayam Wuruk No. 45, Kesiman, Denpasar',
+    isDefault: true,
+  },
+  {
+    id: 'addr-2',
+    label: 'Kantor',
+    recipient: 'Ryan Gus',
+    phone: '085875824679',
+    zone: 'Kab. Badung (Kuta, Canggu, Seminyak)',
+    address: 'Jl. Sunset Road No. 88, Kuta',
+    isDefault: false,
+  },
+];
+
+const INITIAL_VOUCHERS = [
+  { code: 'CENDOL10', discountPercent: 10, active: true },
+  { code: 'BALI20', discountPercent: 20, active: true },
+];
+
+const INITIAL_SUBMISSIONS = [
+  {
+    id: 'SUB-20261207-003',
+    type: 'CATERING',
+    customerId: 'usr-customer-1',
+    customerName: 'Ryan Gus',
+    customerEmail: 'ryanico06@gmail.com',
+    customerPhone: '085875824679',
+    subject: 'Pesanan dalam Jumlah Banyak',
+    message: 'Katering 60 cup Cendol Durian untuk rapat kantor di Renon.',
+    status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
+    checkedBy: '',
+    adminNotes: '',
+    checkedAt: '',
+    ownerNotes: '',
+    approvedAt: '',
+    createdAt: '2026-12-07T16:40:00+08:00',
+    updatedAt: '2026-12-07T16:40:00+08:00',
+  },
+  {
+    id: 'SUB-20261205-001',
+    type: 'CATERING',
+    customerId: 'usr-customer-1',
+    customerName: 'Ryan Gus',
+    customerEmail: 'ryanico06@gmail.com',
+    customerPhone: '085875824679',
+    subject: 'Pesanan dalam Jumlah Banyak',
+    message: 'Pesan 120 cup Cendol Gula Aren untuk acara keluarga di Kesiman tanggal 20 Des 2026.',
+    status: SUBMISSION_STATUS.VERIFIED_BY_ADMIN,
+    checkedBy: 'Ni Kadek Suniari',
+    adminNotes: 'Stok bahan dan jadwal pengiriman area Kesiman tersedia.',
+    checkedAt: '05 Des 2026, 13:20 WITA',
+    ownerNotes: '',
+    approvedAt: '',
+    createdAt: '2026-12-05T10:15:00+08:00',
+    updatedAt: '2026-12-05T13:20:00+08:00',
+  },
+  {
+    id: 'SUB-20261128-002',
+    type: 'FRANCHISE',
+    customerId: 'usr-customer-1',
+    customerName: 'Ryan Gus',
+    customerEmail: 'ryanico06@gmail.com',
+    customerPhone: '085875824679',
+    subject: 'Kerjasama / Franchise',
+    message: 'Pengajuan kemitraan booth Jungut Fresh Cendol area Sanur.',
+    status: SUBMISSION_STATUS.APPROVED,
+    checkedBy: 'Ni Kadek Suniari',
+    adminNotes: 'Lokasi strategis dan data pemohon lengkap.',
+    checkedAt: '28 Nov 2026, 14:10 WITA',
+    ownerNotes: 'Disetujui untuk tahap survei lokasi minggu depan.',
+    approvedAt: '29 Nov 2026, 11:00 WITA',
+    createdAt: '2026-11-28T09:00:00+08:00',
+    updatedAt: '2026-11-29T11:00:00+08:00',
+  },
+];
+
 export const AppProvider = ({ children }) => {
   const [isHydrated, setIsHydrated] = useState(false);
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
+  const [addresses, setAddresses] = useState(INITIAL_ADDRESSES);
+  const [vouchers] = useState(INITIAL_VOUCHERS);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
-  const [submissions, setSubmissions] = useState([]);
+  const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
 
   const [cart, setCart] = useState([
     {
@@ -339,6 +424,94 @@ export const AppProvider = ({ children }) => {
     setCurrentUser(GUEST_USER);
   };
 
+  const updateProfile = ({ name, email, phone }) => {
+    if (isGuest) {
+      return { ok: false, error: 'Silakan masuk terlebih dahulu untuk mengubah profil.' };
+    }
+    const trimmedName = (name || '').trim();
+    const trimmedEmail = (email || '').trim().toLowerCase();
+    const trimmedPhone = (phone || '').trim();
+
+    if (!trimmedName || !trimmedEmail) {
+      return { ok: false, error: 'Nama lengkap dan email wajib diisi.' };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return { ok: false, error: 'Format email tidak valid.' };
+    }
+    const duplicate = users.some(
+      (u) => u.id !== currentUser?.id && u.email.toLowerCase() === trimmedEmail
+    );
+    if (duplicate) {
+      return { ok: false, error: 'Email sudah digunakan oleh akun lain.' };
+    }
+
+    const updatedUser = sanitizeUser({
+      ...currentUser,
+      name: trimmedName,
+      email: trimmedEmail,
+      phone: trimmedPhone,
+    });
+
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === currentUser?.id
+          ? { ...u, name: trimmedName, email: trimmedEmail, phone: trimmedPhone }
+          : u
+      )
+    );
+    setCurrentUser(updatedUser);
+    return { ok: true, user: updatedUser };
+  };
+
+  const addAddress = ({ label, recipient, phone, zone, address, isDefault = false }) => {
+    const trimmedLabel = (label || '').trim() || 'Alamat Baru';
+    const trimmedRecipient = (recipient || '').trim();
+    const trimmedPhone = (phone || '').trim();
+    const trimmedAddress = (address || '').trim();
+
+    if (!trimmedRecipient || !trimmedPhone || !trimmedAddress) {
+      return { ok: false, error: 'Nama penerima, nomor HP, dan alamat lengkap wajib diisi.' };
+    }
+
+    const newItem = {
+      id: `addr-${Date.now()}`,
+      label: trimmedLabel,
+      recipient: trimmedRecipient,
+      phone: trimmedPhone,
+      zone: zone || 'Kota Denpasar (Pusat)',
+      address: trimmedAddress,
+      isDefault: Boolean(isDefault),
+    };
+
+    setAddresses((prev) => {
+      const shouldBeDefault = newItem.isDefault || prev.length === 0;
+      const normalized = shouldBeDefault
+        ? prev.map((item) => ({ ...item, isDefault: false }))
+        : prev;
+      return [{ ...newItem, isDefault: shouldBeDefault }, ...normalized];
+    });
+    return { ok: true, address: newItem };
+  };
+
+  const removeAddress = (id) => {
+    setAddresses((prev) => {
+      const filtered = prev.filter((item) => item.id !== id);
+      if (filtered.length > 0 && !filtered.some((item) => item.isDefault)) {
+        filtered[0] = { ...filtered[0], isDefault: true };
+      }
+      return filtered;
+    });
+  };
+
+  const setDefaultAddress = (id) => {
+    setAddresses((prev) =>
+      prev.map((item) => ({
+        ...item,
+        isDefault: item.id === id,
+      }))
+    );
+  };
+
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
   useEffect(() => {
@@ -396,6 +569,12 @@ export const AppProvider = ({ children }) => {
         loginWithCredentials,
         registerCustomer,
         logout,
+        updateProfile,
+        addresses,
+        addAddress,
+        removeAddress,
+        setDefaultAddress,
+        vouchers,
         hasPermission,
         cart,
         addToCart,
