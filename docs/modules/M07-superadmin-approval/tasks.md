@@ -1,0 +1,8 @@
+# Tasks: M07 — Super Admin / Owner Approval & Manajemen Usaha
+
+| Task ID | Judul Task | Prioritas | Status | Target File / Artifact |
+|---------|------------|-----------|--------|------------------------|
+| `[M07-superadmin-T01]` | Buat `SuperAdminTabNavigator` dan integrasi route role `super_admin` di `AppNavigator.js` | `P0` | `Backlog` | `src/navigation/AppNavigator.js` |
+| `[M07-superadmin-T02]` | Buat `OwnerDashboardScreen` dengan ringkasan omzet, total transaksi, & KPI outlet | `P0` | `Backlog` | `src/screens/superadmin/OwnerDashboardScreen.js` |
+| `[M07-superadmin-T03]` | Buat `OwnerApprovalScreen` untuk keputusan Approve/Reject final atas item `VERIFIED_BY_ADMIN` | `P0` | `Backlog` | `src/screens/superadmin/OwnerApprovalScreen.js`, `AppContext.js` |
+| `[M07-superadmin-T04]` | Buat `OwnerUsersVoucherScreen` untuk manajemen role user (Customer/Admin) dan approval voucher promo | `P1` | `Backlog` | `src/screens/superadmin/OwnerUsersVoucherScreen.js`, `AppContext.js` |
