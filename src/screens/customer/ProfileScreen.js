@@ -5,7 +5,15 @@ import {
   Modal, TextInput, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { COLORS, REVIEWS } from '../../data/menuData';
-import { useApp, USER_ROLE_LABELS } from '../../context/AppContext';
+import { ROLES, ROLE_LABELS } from '../../data/authData';
+import {
+  ORDER_STATUS,
+  SUBMISSION_STATUS,
+  getSubmissionStatusMeta,
+  normalizeOrderStatus,
+} from '../../data/orderData';
+import { StatusBadge } from '../../components';
+import { useApp } from '../../context/AppContext';
 
 const BALI_ZONES = [
   'Kota Denpasar (Pusat)',
@@ -15,50 +23,52 @@ const BALI_ZONES = [
   'Ambil di Outlet Kesiman',
 ];
 
-const SUBMISSION_STATUS_META = {
-  PENDING_ADMIN_CHECK: {
-    bg: '#FEF3C7',
-    text: '#D97706',
-    label: 'Menunggu Cek Admin',
-    step: 1,
-  },
-  VERIFIED_BY_ADMIN: {
-    bg: '#DBEAFE',
-    text: '#1D4ED8',
-    label: 'Dicek Admin • Tunggu Owner',
-    step: 2,
-  },
-  RETURNED_BY_ADMIN: {
-    bg: '#FEE2E2',
-    text: '#DC2626',
-    label: 'Perlu Revisi (Admin)',
-    step: 2,
-  },
-  APPROVED: {
-    bg: '#D1FAE5',
-    text: '#059669',
-    label: 'Disetujui Owner ✓',
-    step: 3,
-  },
-  REJECTED: {
-    bg: '#FEE2E2',
-    text: '#DC2626',
-    label: 'Ditolak Owner',
-    step: 3,
-  },
-};
-
 function getRoleVisual(role) {
   switch (role) {
-    case 'super_admin':
+    case ROLES.SUPER_ADMIN:
       return { avatar: '👑', bg: COLORS.accent, text: COLORS.brown };
-    case 'admin':
+    case ROLES.ADMIN:
       return { avatar: '🛡️', bg: COLORS.primaryDark, text: '#FFFFFF' };
-    case 'guest':
+    case ROLES.GUEST:
       return { avatar: '👋', bg: '#FEF3C7', text: '#D97706' };
     default:
       return { avatar: '👤', bg: COLORS.primary, text: '#FFFFFF' };
   }
+}
+
+function getSubmissionStep(status) {
+  switch (status) {
+    case SUBMISSION_STATUS.VERIFIED_BY_ADMIN:
+    case SUBMISSION_STATUS.RETURNED_BY_ADMIN:
+      return 2;
+    case SUBMISSION_STATUS.APPROVED:
+    case SUBMISSION_STATUS.REJECTED:
+      return 3;
+    default:
+      return 1;
+  }
+}
+
+function formatSubmissionDate(isoOrLabel) {
+  if (!isoOrLabel) return '-';
+  const parsed = Date.parse(isoOrLabel);
+  if (Number.isNaN(parsed)) return isoOrLabel;
+  return (
+    new Date(parsed).toLocaleString('id-ID', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }) + ' WITA'
+  );
+}
+
+function getSubmissionTitle(sub) {
+  if (sub.subject) return sub.subject;
+  if (sub.type === 'REFUND_CANCEL') {
+    return sub.invoiceNumber
+      ? `Pembatalan / Refund (${sub.invoiceNumber})`
+      : 'Pembatalan / Refund Pesanan';
+  }
+  return sub.type === 'FRANCHISE' ? 'Kerjasama / Franchise' : 'Pesanan dalam Jumlah Banyak';
 }
 
 export default function ProfileScreen({ navigation }) {
@@ -92,33 +102,44 @@ export default function ProfileScreen({ navigation }) {
 
   const [selectedSubmission, setSelectedSubmission] = useState(null);
 
-  const roleLabel = USER_ROLE_LABELS[role] || role;
+  const roleLabel = ROLE_LABELS[role] || role;
   const roleVisual = getRoleVisual(role);
-  const completedOrdersCount = orders.filter((o) => o.status === 'SELESAI').length;
+  const completedOrdersCount = orders.filter(
+    (o) => normalizeOrderStatus(o.status) === ORDER_STATUS.SELESAI
+  ).length;
   const activeVouchersCount = vouchers.filter((v) => v.active !== false).length;
   const reviewsCount = REVIEWS.length;
 
   const mySubmissions = isGuest
     ? []
-    : submissions.filter(
-        (s) =>
-          s.userId === currentUser?.id ||
-          (currentUser?.email &&
-            s.applicantEmail?.toLowerCase() === currentUser.email.toLowerCase())
-      );
+    : submissions.filter((s) => {
+        const subUserId = s.customerId || s.userId;
+        const subEmail = (s.customerEmail || s.applicantEmail || '').toLowerCase();
+        return (
+          subUserId === currentUser?.id ||
+          (currentUser?.email && subEmail === currentUser.email.toLowerCase())
+        );
+      });
 
   const defaultAddress = addresses.find((a) => a.isDefault) || addresses[0];
 
+  const promptGuestLogin = (actionLabel) => {
+    Alert.alert(
+      'Masuk Diperlukan 🔒',
+      `Silakan masuk atau daftar terlebih dahulu untuk ${actionLabel}.`,
+      [
+        { text: 'Nanti', style: 'cancel' },
+        {
+          text: 'Masuk / Daftar',
+          onPress: () => navigation.navigate('Login', { redirectTo: 'MainApp' }),
+        },
+      ]
+    );
+  };
+
   const openEditModal = () => {
     if (isGuest) {
-      Alert.alert(
-        'Masuk Diperlukan',
-        'Silakan masuk atau daftar akun untuk mengedit profil Anda.',
-        [
-          { text: 'Batal', style: 'cancel' },
-          { text: 'Masuk Sekarang', onPress: () => navigation.replace('Login') },
-        ]
-      );
+      promptGuestLogin('mengedit profil Anda');
       return;
     }
     setEditName(currentUser?.name || '');
@@ -143,14 +164,7 @@ export default function ProfileScreen({ navigation }) {
 
   const openAddressModal = () => {
     if (isGuest) {
-      Alert.alert(
-        'Masuk Diperlukan',
-        'Silakan masuk untuk mengelola daftar alamat pengantaran.',
-        [
-          { text: 'Batal', style: 'cancel' },
-          { text: 'Masuk Sekarang', onPress: () => navigation.replace('Login') },
-        ]
-      );
+      promptGuestLogin('mengelola daftar alamat pengantaran');
       return;
     }
     setAddrRecipient(currentUser?.name || '');
@@ -213,7 +227,7 @@ export default function ProfileScreen({ navigation }) {
             </Text>
             <TouchableOpacity
               style={styles.guestLoginBtn}
-              onPress={() => navigation.replace('Login')}
+              onPress={() => navigation.navigate('Login', { redirectTo: 'MainApp' })}
             >
               <Text style={styles.guestLoginBtnText}>Masuk</Text>
             </TouchableOpacity>
@@ -282,22 +296,23 @@ export default function ProfileScreen({ navigation }) {
           {isGuest ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyBoxText}>
-                Masuk sebagai Pelanggan untuk melihat riwayat pengajuan katering atau franchise Anda.
+                Masuk sebagai Pelanggan untuk melihat riwayat pengajuan katering, franchise, atau refund Anda.
               </Text>
             </View>
           ) : mySubmissions.length === 0 ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyBoxText}>
-                Belum ada pengajuan katering atau kerjasama. Kirim melalui Pusat Bantuan & Kontak.
+                Belum ada pengajuan katering, kerjasama, atau refund. Kirim melalui Pusat Bantuan & Kontak.
               </Text>
             </View>
           ) : (
             mySubmissions.map((sub) => {
-              const meta =
-                SUBMISSION_STATUS_META[sub.status] ||
-                SUBMISSION_STATUS_META.PENDING_ADMIN_CHECK;
+              const meta = getSubmissionStatusMeta(sub.status);
+              const stepNum = getSubmissionStep(sub.status);
               const isRejectedOrReturned =
-                sub.status === 'REJECTED' || sub.status === 'RETURNED_BY_ADMIN';
+                sub.status === SUBMISSION_STATUS.REJECTED ||
+                sub.status === SUBMISSION_STATUS.RETURNED_BY_ADMIN;
+              const previewText = sub.message || sub.reason || '-';
 
               return (
                 <TouchableOpacity
@@ -308,27 +323,23 @@ export default function ProfileScreen({ navigation }) {
                 >
                   <View style={styles.subTopRow}>
                     <Text style={styles.subSubject} numberOfLines={1}>
-                      {sub.subject}
+                      {getSubmissionTitle(sub)}
                     </Text>
-                    <View style={[styles.subBadge, { backgroundColor: meta.bg }]}>
-                      <Text style={[styles.subBadgeText, { color: meta.text }]}>
-                        {meta.label}
-                      </Text>
-                    </View>
+                    <StatusBadge label={meta.label} variant={meta.variant} />
                   </View>
 
                   <Text style={styles.subMeta}>
-                    {sub.id} • {sub.createdAt}
+                    {sub.id} • {formatSubmissionDate(sub.createdAt)}
                   </Text>
                   <Text style={styles.subMsg} numberOfLines={2}>
-                    {sub.message}
+                    {previewText}
                   </Text>
 
                   <View style={styles.stepTrack}>
                     {['Diajukan', 'Cek Admin', 'Owner'].map((label, idx) => {
-                      const stepNum = idx + 1;
-                      const reached = meta.step >= stepNum;
-                      const isErrorStep = isRejectedOrReturned && meta.step === stepNum;
+                      const targetStep = idx + 1;
+                      const reached = stepNum >= targetStep;
+                      const isErrorStep = isRejectedOrReturned && stepNum === targetStep;
                       return (
                         <View key={label} style={styles.stepItem}>
                           <View
@@ -352,7 +363,7 @@ export default function ProfileScreen({ navigation }) {
                     })}
                   </View>
 
-                  {(sub.ownerNotes || sub.adminNotes) ? (
+                  {sub.ownerNotes || sub.adminNotes ? (
                     <View style={styles.notePreview}>
                       <Text style={styles.notePreviewText} numberOfLines={2}>
                         {sub.ownerNotes
@@ -446,7 +457,9 @@ export default function ProfileScreen({ navigation }) {
           onPress={handleLogout}
           activeOpacity={0.85}
         >
-          <Text style={styles.btnLogoutText}>Keluar dari Akun</Text>
+          <Text style={styles.btnLogoutText}>
+            {isGuest ? 'Masuk / Ganti Akun' : 'Keluar dari Akun'}
+          </Text>
         </TouchableOpacity>
 
         <Text style={styles.versionText}>Aplikasi Versi 1.0.0</Text>
@@ -690,34 +703,32 @@ export default function ProfileScreen({ navigation }) {
             </View>
 
             {selectedSubmission && (() => {
-              const meta =
-                SUBMISSION_STATUS_META[selectedSubmission.status] ||
-                SUBMISSION_STATUS_META.PENDING_ADMIN_CHECK;
+              const meta = getSubmissionStatusMeta(selectedSubmission.status);
               return (
                 <ScrollView showsVerticalScrollIndicator={false}>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailId}>{selectedSubmission.id}</Text>
-                    <View style={[styles.subBadge, { backgroundColor: meta.bg }]}>
-                      <Text style={[styles.subBadgeText, { color: meta.text }]}>
-                        {meta.label}
-                      </Text>
-                    </View>
+                    <StatusBadge label={meta.label} variant={meta.variant} />
                   </View>
-                  <Text style={styles.detailSubject}>{selectedSubmission.subject}</Text>
+                  <Text style={styles.detailSubject}>
+                    {getSubmissionTitle(selectedSubmission)}
+                  </Text>
                   <Text style={styles.detailDate}>
-                    Diajukan: {selectedSubmission.createdAt}
+                    Diajukan: {formatSubmissionDate(selectedSubmission.createdAt)}
                   </Text>
 
                   <View style={styles.detailBox}>
                     <Text style={styles.detailBoxLabel}>Isi Pengajuan</Text>
-                    <Text style={styles.detailBoxText}>{selectedSubmission.message}</Text>
+                    <Text style={styles.detailBoxText}>
+                      {selectedSubmission.message || selectedSubmission.reason || '-'}
+                    </Text>
                   </View>
 
                   <View style={styles.detailBox}>
                     <Text style={styles.detailBoxLabel}>Pengecekan Admin</Text>
                     <Text style={styles.detailBoxText}>
                       {selectedSubmission.adminNotes
-                        ? `${selectedSubmission.adminNotes} (${selectedSubmission.checkedBy || 'Admin'} • ${selectedSubmission.checkedAt})`
+                        ? `${selectedSubmission.adminNotes} (${selectedSubmission.checkedBy || 'Admin'}${selectedSubmission.checkedAt ? ` • ${selectedSubmission.checkedAt}` : ''})`
                         : 'Sedang menunggu pemeriksaan oleh Admin Operasional.'}
                     </Text>
                   </View>
@@ -726,7 +737,7 @@ export default function ProfileScreen({ navigation }) {
                     <Text style={styles.detailBoxLabel}>Approval Owner / Super Admin</Text>
                     <Text style={styles.detailBoxText}>
                       {selectedSubmission.ownerNotes
-                        ? `${selectedSubmission.ownerNotes} (${selectedSubmission.approvedAt})`
+                        ? `${selectedSubmission.ownerNotes}${selectedSubmission.approvedAt ? ` (${selectedSubmission.approvedAt})` : ''}`
                         : 'Menunggu keputusan final dari Owner.'}
                     </Text>
                   </View>
@@ -893,8 +904,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   subSubject: { flex: 1, fontSize: 13, fontWeight: '800', color: COLORS.text },
-  subBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  subBadgeText: { fontSize: 10, fontWeight: '800' },
   subMeta: { fontSize: 11, color: COLORS.gray, marginTop: 3 },
   subMsg: {
     fontSize: 12,

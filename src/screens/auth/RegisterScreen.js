@@ -4,8 +4,14 @@ import {
   ScrollView, StatusBar, KeyboardAvoidingView, Platform, Alert,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
+import { useApp } from '../../context/AppContext';
+import { navigateAfterLogin } from '../../hooks/useAuthGuard';
 
-export default function RegisterScreen({ navigation }) {
+export default function RegisterScreen({ route, navigation }) {
+  const { registerCustomer } = useApp();
+  const redirectTo = route?.params?.redirectTo || 'MainApp';
+  const redirectParams = route?.params?.redirectParams;
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -13,17 +19,29 @@ export default function RegisterScreen({ navigation }) {
   const [confirmPass, setConfirmPass] = useState('');
 
   const handleRegister = () => {
-    if (!name || !email || !phone || !password) {
-      Alert.alert('Peringatan', 'Semua field wajib diisi.');
+    const result = registerCustomer({
+      name,
+      email,
+      phone,
+      password,
+      confirmPass,
+      autoLogin: true,
+    });
+    if (!result.ok) {
+      Alert.alert('Peringatan', result.error);
       return;
     }
-    if (password !== confirmPass) {
-      Alert.alert('Peringatan', 'Password dan konfirmasi password tidak cocok.');
-      return;
-    }
-    Alert.alert('Berhasil!', 'Akun berhasil dibuat. Silakan masuk.', [
-      { text: 'Masuk', onPress: () => navigation.replace('Login') },
-    ]);
+
+    Alert.alert(
+      'Selamat Datang! 🎉',
+      `Halo ${result.user.name}, akun berhasil dibuat dan Anda sudah otomatis masuk.`,
+      [
+        {
+          text: 'Mulai Pesan',
+          onPress: () => navigateAfterLogin(navigation, redirectTo, redirectParams),
+        },
+      ]
+    );
   };
 
   return (
