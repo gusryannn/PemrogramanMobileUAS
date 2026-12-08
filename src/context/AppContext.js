@@ -247,6 +247,42 @@ export const AppProvider = ({ children }) => {
     return { ok: true, submission: record };
   };
 
+  const createSubmission = ({
+    subject,
+    message,
+    applicantName,
+    applicantEmail,
+    applicantPhone = '',
+    cupCount = '',
+    targetLocation = '',
+    eventDate = '',
+    userId,
+  }) => {
+    const nowIso = new Date().toISOString();
+    const isFranchise = subject === 'Kerjasama / Franchise';
+    const record = {
+      id: `SUB-${Date.now()}`,
+      type: isFranchise ? 'FRANCHISE' : 'CATERING',
+      subject,
+      customerId: userId ?? currentUser?.id ?? null,
+      customerName: (applicantName || currentUser?.name || '').trim(),
+      customerEmail: (applicantEmail || currentUser?.email || '').trim().toLowerCase(),
+      customerPhone: (applicantPhone || currentUser?.phone || '').trim(),
+      message: (message || '').trim(),
+      reason: (message || '').trim(),
+      cupCount: (cupCount || '').trim(),
+      targetLocation: (targetLocation || '').trim(),
+      eventDate: (eventDate || '').trim(),
+      status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
+      adminNotes: '',
+      ownerNotes: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    setSubmissions((prev) => [record, ...prev]);
+    return record;
+  };
+
   const verifySubmissionByAdmin = (submissionId, { approved = true, adminNotes = '' } = {}) => {
     const nextStatus = approved
       ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
@@ -413,6 +449,7 @@ export const AppProvider = ({ children }) => {
         unreadNotifCount,
         markNotificationsRead,
         submissions,
+        createSubmission,
         createOrderRefundSubmission,
         verifySubmissionByAdmin,
         approveSubmissionByOwner,
