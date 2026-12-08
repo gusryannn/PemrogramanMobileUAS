@@ -10,6 +10,7 @@ import {
 } from '../data/authData';
 import {
   INITIAL_CHATS,
+  SUBMISSION_STATUS,
   normalizeOrderStatus,
   getOrderStatusMeta,
   buildNotificationsFromOrders,
@@ -22,6 +23,7 @@ export const AppProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
+  const [submissions, setSubmissions] = useState([]);
 
   const [cart, setCart] = useState([
     {
@@ -203,6 +205,70 @@ export const AppProvider = ({ children }) => {
     setLastNotifReadAt(latestMs);
   };
 
+  const createOrderRefundSubmission = ({ invoiceNumber, reason }) => {
+    const trimmedReason = (reason || '').trim();
+    if (!invoiceNumber || trimmedReason.length < 5) {
+      return { ok: false, error: 'Alasan pembatalan/refund minimal 5 karakter.' };
+    }
+    const existing = submissions.find(
+      (s) => s.type === 'REFUND_CANCEL' && s.invoiceNumber === invoiceNumber
+    );
+    if (existing) {
+      return { ok: false, error: 'Pengajuan pembatalan/refund untuk invoice ini sudah ada.' };
+    }
+    const targetOrder = orders.find((o) => o.id === invoiceNumber);
+    const nowIso = new Date().toISOString();
+    const record = {
+      id: `SUB-${Date.now()}`,
+      type: 'REFUND_CANCEL',
+      invoiceNumber,
+      customerId: currentUser?.id || null,
+      customerName: currentUser?.name || targetOrder?.customerName || 'Pelanggan',
+      customerPhone: currentUser?.phone || targetOrder?.customerPhone || '',
+      amount: targetOrder?.total || 0,
+      reason: trimmedReason,
+      status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
+      adminNotes: '',
+      ownerNotes: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    setSubmissions((prev) => [record, ...prev]);
+    appendChatEntry(invoiceNumber, {
+      id: `msg-sys-${Date.now()}`,
+      senderType: 'system',
+      senderName: 'Sistem',
+      message: 'Pengajuan pembatalan/refund dikirim ke antrean pengecekan Admin.',
+      imageUri: null,
+      createdAt: nowIso,
+    });
+    return { ok: true, submission: record };
+  };
+
+  const verifySubmissionByAdmin = (submissionId, { approved = true, adminNotes = '' } = {}) => {
+    const nextStatus = approved
+      ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
+      : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === submissionId
+          ? { ...s, status: nextStatus, adminNotes, updatedAt: new Date().toISOString() }
+          : s
+      )
+    );
+  };
+
+  const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
+    const nextStatus = approved ? SUBMISSION_STATUS.APPROVED : SUBMISSION_STATUS.REJECTED;
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === submissionId
+          ? { ...s, status: nextStatus, ownerNotes, updatedAt: new Date().toISOString() }
+          : s
+      )
+    );
+  };
+
   const role = currentUser?.role || ROLES.GUEST;
   const isGuest = role === ROLES.GUEST;
 
@@ -301,6 +367,10 @@ export const AppProvider = ({ children }) => {
         notifications,
         unreadNotifCount,
         markNotificationsRead,
+        submissions,
+        createOrderRefundSubmission,
+        verifySubmissionByAdmin,
+        approveSubmissionByOwner,
       }}
     >
       {children}

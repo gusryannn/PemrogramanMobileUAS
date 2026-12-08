@@ -9,7 +9,9 @@ import {
   ORDER_STATUS,
   getOrderStepIndex,
   getOrderStatusMeta,
+  getSubmissionStatusMeta,
 } from '../../data/orderData';
+import { AppButton, StatusBadge } from '../../components';
 import { useApp } from '../../context/AppContext';
 
 const SAMPLE_PROOF_ASSET = require('../../../assets/images/campur.jpeg');
@@ -31,16 +33,41 @@ function formatMsgTime(isoStr) {
 
 export default function OrderTrackScreen({ route }) {
   const { order: routeOrder } = route.params;
-  const { orders, getOrderChats, sendChatMessage } = useApp();
+  const {
+    orders,
+    getOrderChats,
+    sendChatMessage,
+    submissions,
+    createOrderRefundSubmission,
+  } = useApp();
 
   const liveOrder = orders.find((o) => o.id === routeOrder.id) || routeOrder;
   const currentStep = getOrderStepIndex(liveOrder.status);
   const statusMeta = getOrderStatusMeta(liveOrder.status);
   const messages = getOrderChats(liveOrder.id);
+  const refundSubmission = submissions.find(
+    (s) => s.type === 'REFUND_CANCEL' && s.invoiceNumber === liveOrder.id
+  );
 
   const [chatVisible, setChatVisible] = useState(false);
   const [inputText, setInputText] = useState('');
   const [attachDemoPhoto, setAttachDemoPhoto] = useState(false);
+  const [refundVisible, setRefundVisible] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+
+  const handleRefundSubmit = () => {
+    const res = createOrderRefundSubmission({
+      invoiceNumber: liveOrder.id,
+      reason: refundReason,
+    });
+    if (!res.ok) {
+      Alert.alert('Peringatan', res.error);
+      return;
+    }
+    setRefundReason('');
+    setRefundVisible(false);
+    Alert.alert('Pengajuan Terkirim', 'Permintaan pembatalan/refund telah dikirim ke antrean Admin.');
+  };
 
   const handleSendMessage = () => {
     const res = sendChatMessage(liveOrder.id, {
@@ -159,7 +186,67 @@ export default function OrderTrackScreen({ route }) {
           <Text style={styles.destAddress}>{liveOrder.address}</Text>
           <Text style={styles.destZone}>Zona: {liveOrder.zone}</Text>
         </View>
+
+        {statusMeta.canonical !== ORDER_STATUS.SELESAI && (
+          <View style={styles.refundCard}>
+            <Text style={styles.destTitle}>Kendala / Pembatalan Pesanan</Text>
+            {refundSubmission ? (
+              <View>
+                <StatusBadge
+                  label={getSubmissionStatusMeta(refundSubmission.status).label}
+                  variant={getSubmissionStatusMeta(refundSubmission.status).variant}
+                />
+                <Text style={styles.refundReasonText}>Alasan: "{refundSubmission.reason}"</Text>
+              </View>
+            ) : (
+              <AppButton
+                title="Ajukan Pembatalan / Refund"
+                variant="danger"
+                onPress={() => setRefundVisible(true)}
+              />
+            )}
+          </View>
+        )}
       </ScrollView>
+
+      {/* Modal Pengajuan Pembatalan / Refund */}
+      <Modal
+        visible={refundVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRefundVisible(false)}
+      >
+        <View style={styles.refundBackdrop}>
+          <View style={styles.refundModal}>
+            <Text style={styles.modalTitle}>Ajukan Pembatalan / Refund</Text>
+            <Text style={styles.refundSub}>
+              Pengajuan untuk {liveOrder.id} akan diperiksa oleh Admin terlebih dahulu sebelum approval Owner.
+            </Text>
+            <TextInput
+              style={styles.refundInput}
+              placeholder="Tuliskan alasan pembatalan/kendala (min. 5 karakter)..."
+              placeholderTextColor="#9CA3AF"
+              value={refundReason}
+              onChangeText={setRefundReason}
+              multiline
+            />
+            <View style={styles.refundActions}>
+              <AppButton
+                title="Batal"
+                variant="secondary"
+                style={{ flex: 1 }}
+                onPress={() => setRefundVisible(false)}
+              />
+              <AppButton
+                title="Kirim Pengajuan"
+                variant="danger"
+                style={{ flex: 1 }}
+                onPress={handleRefundSubmit}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Modal Chat Kurir (Shared Customer <-> Kurir & System Bubbles) */}
       <Modal
@@ -362,6 +449,39 @@ const styles = StyleSheet.create({
   destName: { fontSize: 13, fontWeight: '700', color: COLORS.primaryDark },
   destAddress: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2, lineHeight: 18 },
   destZone: { fontSize: 12, color: COLORS.gray, marginTop: 4 },
+  refundCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
+    marginTop: 14,
+    elevation: 2,
+  },
+  refundReasonText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 8, fontStyle: 'italic' },
+  refundBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  refundModal: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 20,
+  },
+  refundSub: { fontSize: 12, color: COLORS.gray, marginTop: 6, marginBottom: 12, lineHeight: 18 },
+  refundInput: {
+    backgroundColor: COLORS.grayLight,
+    borderWidth: 1,
+    borderColor: COLORS.grayBorder,
+    borderRadius: 10,
+    padding: 12,
+    minHeight: 80,
+    fontSize: 14,
+    color: COLORS.text,
+    textAlignVertical: 'top',
+    marginBottom: 14,
+  },
+  refundActions: { flexDirection: 'row', gap: 10 },
   modalContainer: { flex: 1, backgroundColor: '#F3F4F6' },
   modalHeader: {
     flexDirection: 'row',
