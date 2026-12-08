@@ -18,12 +18,57 @@ import {
 
 const AppContext = createContext();
 
+export const INITIAL_VOUCHERS = [
+  {
+    id: 'vcr-1',
+    code: 'CENDOL10',
+    discountPercent: 10,
+    description: 'Diskon 10% untuk semua menu cendol',
+    active: true,
+    approved: true,
+    approvedBy: 'Sintya Dewi',
+  },
+  {
+    id: 'vcr-2',
+    code: 'BALI20',
+    discountPercent: 20,
+    description: 'Promo spesial wilayah Bali diskon 20%',
+    active: true,
+    approved: true,
+    approvedBy: 'Sintya Dewi',
+  },
+  {
+    id: 'vcr-3',
+    code: 'JUNGUT15',
+    discountPercent: 15,
+    description: 'Draft promo akhir pekan (menunggu approval Owner)',
+    active: false,
+    approved: false,
+    approvedBy: null,
+  },
+];
+
+/**
+ * Returns true when a voucher has been approved by Super Admin and is currently active.
+ */
+export const isVoucherUsable = (voucher) => {
+  if (!voucher || !voucher.code) return false;
+  if (voucher.active === false) return false;
+  if (voucher.approved === false) return false;
+  if (voucher.status) {
+    const upper = String(voucher.status).trim().toUpperCase();
+    if (upper !== 'APPROVED' && upper !== 'ACTIVE') return false;
+  }
+  return Number(voucher.discountPercent) > 0;
+};
+
 export const AppProvider = ({ children }) => {
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
   const [submissions, setSubmissions] = useState([]);
+  const [vouchers, setVouchers] = useState(INITIAL_VOUCHERS);
 
   const [cart, setCart] = useState([
     {
@@ -337,6 +382,103 @@ export const AppProvider = ({ children }) => {
     setCurrentUser(GUEST_USER);
   };
 
+  const activeVouchers = vouchers.filter(isVoucherUsable);
+
+  const findVoucher = (codeOrId) => {
+    const normalized = String(codeOrId || '').trim().toUpperCase();
+    if (!normalized) return null;
+    return (
+      vouchers.find(
+        (v) =>
+          String(v.id || '').trim().toUpperCase() === normalized ||
+          String(v.code || '').trim().toUpperCase() === normalized
+      ) || null
+    );
+  };
+
+  const validateVoucher = (code, subtotal = 0) => {
+    const normalizedCode = String(code || '').trim().toUpperCase();
+    if (!normalizedCode) {
+      return { valid: false, discount: 0, error: 'Masukkan kode voucher terlebih dahulu.' };
+    }
+    const found = findVoucher(normalizedCode);
+    if (!found) {
+      return { valid: false, discount: 0, error: 'Kode voucher tidak ditemukan.' };
+    }
+    if (!isVoucherUsable(found)) {
+      return {
+        valid: false,
+        discount: 0,
+        error: 'Voucher belum disetujui Super Admin atau sedang tidak aktif.',
+      };
+    }
+    const percent = Number(found.discountPercent) || 0;
+    const discount = Math.round(Math.max(0, subtotal) * (percent / 100));
+    return {
+      valid: true,
+      voucher: found,
+      discount,
+      label: `${found.code} (Diskon ${percent}%)`,
+    };
+  };
+
+  const createVoucher = ({ code, discountPercent, description = '' }) => {
+    const normalizedCode = String(code || '').trim().toUpperCase();
+    const percent = Number(discountPercent);
+    if (!normalizedCode || Number.isNaN(percent) || percent <= 0 || percent > 100) {
+      return { ok: false, error: 'Kode voucher dan persentase diskon (1-100%) wajib valid.' };
+    }
+    if (findVoucher(normalizedCode)) {
+      return { ok: false, error: 'Kode voucher sudah terdaftar.' };
+    }
+    const isOwner = role === ROLES.SUPER_ADMIN;
+    const newVoucher = {
+      id: `vcr-${Date.now()}`,
+      code: normalizedCode,
+      discountPercent: percent,
+      description: String(description || '').trim() || `Diskon ${percent}%`,
+      active: isOwner,
+      approved: isOwner,
+      approvedBy: isOwner ? currentUser?.name || 'Owner' : null,
+    };
+    setVouchers((prev) => [newVoucher, ...prev]);
+    return { ok: true, voucher: newVoucher };
+  };
+
+  const approveVoucher = (codeOrId, approved = true) => {
+    const target = findVoucher(codeOrId);
+    if (!target) {
+      return { ok: false, error: 'Voucher tidak ditemukan.' };
+    }
+    setVouchers((prev) =>
+      prev.map((v) =>
+        v.id === target.id
+          ? {
+              ...v,
+              approved,
+              active: approved,
+              approvedBy: approved ? currentUser?.name || 'Owner' : null,
+            }
+          : v
+      )
+    );
+    return { ok: true };
+  };
+
+  const toggleVoucherActive = (codeOrId) => {
+    const target = findVoucher(codeOrId);
+    if (!target) {
+      return { ok: false, error: 'Voucher tidak ditemukan.' };
+    }
+    if (!target.approved) {
+      return { ok: false, error: 'Voucher harus disetujui Super Admin sebelum diaktifkan.' };
+    }
+    setVouchers((prev) =>
+      prev.map((v) => (v.id === target.id ? { ...v, active: !v.active } : v))
+    );
+    return { ok: true };
+  };
+
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
   return (
@@ -371,6 +513,12 @@ export const AppProvider = ({ children }) => {
         createOrderRefundSubmission,
         verifySubmissionByAdmin,
         approveSubmissionByOwner,
+        vouchers,
+        activeVouchers,
+        validateVoucher,
+        createVoucher,
+        approveVoucher,
+        toggleVoucherActive,
       }}
     >
       {children}

@@ -7,27 +7,50 @@ import { COLORS } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
 
 export default function CartScreen({ navigation }) {
-  const { cart, updateCartQty, removeFromCart } = useApp();
+  const {
+    cart,
+    updateCartQty,
+    removeFromCart,
+    activeVouchers = [],
+    validateVoucher,
+  } = useApp();
   const [voucher, setVoucher] = useState('');
-  const [discount, setDiscount] = useState(0);
-  const [appliedVoucher, setAppliedVoucher] = useState('');
+  const [appliedVoucherObj, setAppliedVoucherObj] = useState(null);
 
   const subtotal = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
 
-  const applyVoucher = () => {
-    const code = voucher.trim().toUpperCase();
-    if (code === 'CENDOL10') {
-      const disc = Math.round(subtotal * 0.1);
-      setDiscount(disc);
-      setAppliedVoucher('CENDOL10 (Diskon 10%)');
-      Alert.alert('Voucher Digunakan', 'Diskon 10% berhasil diterapkan!');
-    } else if (code === 'BALI20') {
-      const disc = Math.round(subtotal * 0.2);
-      setDiscount(disc);
-      setAppliedVoucher('BALI20 (Diskon 20%)');
-      Alert.alert('Voucher Digunakan', 'Diskon 20% berhasil diterapkan!');
+  // Keep discount synced with subtotal changes and Super Admin active voucher state.
+  const activeAppliedVoucher = appliedVoucherObj
+    ? activeVouchers.find(
+        (v) =>
+          String(v.code || '').toUpperCase() ===
+          String(appliedVoucherObj.code || '').toUpperCase()
+      ) || null
+    : null;
+
+  const discount = activeAppliedVoucher
+    ? Math.round(
+        subtotal * ((Number(activeAppliedVoucher.discountPercent) || 0) / 100)
+      )
+    : 0;
+
+  const applyVoucher = (codeOverride) => {
+    const rawCode = typeof codeOverride === 'string' ? codeOverride : voucher;
+    if (typeof validateVoucher !== 'function') return;
+    const result = validateVoucher(rawCode, subtotal);
+    if (result.valid) {
+      setVoucher(result.voucher.code);
+      setAppliedVoucherObj(result.voucher);
+      Alert.alert(
+        'Voucher Digunakan',
+        `Diskon ${result.voucher.discountPercent}% (${result.voucher.code}) berhasil diterapkan!`
+      );
     } else {
-      Alert.alert('Voucher Tidak Valid', 'Gunakan kode voucher CENDOL10 atau BALI20.');
+      setAppliedVoucherObj(null);
+      Alert.alert(
+        'Voucher Tidak Valid',
+        result.error || 'Kode voucher tidak tersedia atau belum aktif.'
+      );
     }
   };
 
@@ -115,18 +138,64 @@ export default function CartScreen({ navigation }) {
           <View style={styles.voucherRow}>
             <TextInput
               style={styles.voucherInput}
-              placeholder="Contoh: CENDOL10 / BALI20"
+              placeholder={
+                activeVouchers.length > 0
+                  ? `Contoh: ${activeVouchers.map((v) => v.code).join(' / ')}`
+                  : 'Masukkan kode promo'
+              }
               placeholderTextColor="#9CA3AF"
               value={voucher}
               onChangeText={setVoucher}
               autoCapitalize="characters"
             />
-            <TouchableOpacity style={styles.voucherBtn} onPress={applyVoucher}>
+            <TouchableOpacity
+              style={styles.voucherBtn}
+              onPress={() => applyVoucher()}
+            >
               <Text style={styles.voucherBtnText}>Pakai</Text>
             </TouchableOpacity>
           </View>
-          {appliedVoucher ? (
-            <Text style={styles.appliedText}>✓ {appliedVoucher}</Text>
+          {activeVouchers.length > 0 ? (
+            <View style={styles.voucherChipsWrap}>
+              {activeVouchers.map((v) => {
+                const isSelected = activeAppliedVoucher?.code === v.code;
+                return (
+                  <TouchableOpacity
+                    key={v.id || v.code}
+                    style={[
+                      styles.voucherChip,
+                      isSelected && styles.voucherChipActive,
+                    ]}
+                    onPress={() => applyVoucher(v.code)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.voucherChipText,
+                        isSelected && styles.voucherChipTextActive,
+                      ]}
+                    >
+                      🏷️ {v.code} ({v.discountPercent}%)
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : null}
+          {activeAppliedVoucher ? (
+            <View style={styles.appliedRow}>
+              <Text style={styles.appliedText}>
+                ✓ {activeAppliedVoucher.code} (Diskon {activeAppliedVoucher.discountPercent}%)
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setAppliedVoucherObj(null);
+                  setVoucher('');
+                }}
+              >
+                <Text style={styles.removeVoucherText}>Hapus</Text>
+              </TouchableOpacity>
+            </View>
           ) : null}
         </View>
 
@@ -164,6 +233,7 @@ export default function CartScreen({ navigation }) {
               subtotal,
               discount,
               grandTotal,
+              voucherCode: activeAppliedVoucher?.code || null,
             })
           }
           activeOpacity={0.85}
@@ -257,7 +327,39 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   voucherBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  appliedText: { fontSize: 12, color: '#059669', fontWeight: '600', marginTop: 8 },
+  voucherChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  voucherChip: {
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  voucherChipActive: {
+    backgroundColor: COLORS.primary,
+  },
+  voucherChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primaryDark,
+  },
+  voucherChipTextActive: {
+    color: '#FFFFFF',
+  },
+  appliedRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  appliedText: { fontSize: 12, color: '#059669', fontWeight: '600' },
+  removeVoucherText: { fontSize: 12, color: '#DC2626', fontWeight: '700' },
   summaryCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
