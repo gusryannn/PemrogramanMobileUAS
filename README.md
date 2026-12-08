@@ -1,4 +1,4 @@
-# UTS Pemrograman Mobile - Jungut Fresh Cendol
+# UAS Pemrograman Mobile - Jungut Fresh Cendol
 
 Aplikasi pemesanan cendol tradisional khas Bali berbasis React Native dan Expo. Proyek ini merupakan konversi dan pengembangan antarmuka (UI) dari aplikasi web Jungut Fresh Cendol yang telah dibuat sebelumnya pada mata kuliah Pemrograman Web.
 
