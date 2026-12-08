@@ -6,6 +6,7 @@ Aplikasi pemesanan cendol tradisional khas Bali berbasis React Native dan Expo. 
 
 - **PRD Utama:** [`prd.md`](prd.md)
 - **UI Brand Guide:** [`docs/brand-guide.md`](docs/brand-guide.md)
+- **SOP & Pembagian Modul Tim:** [`docs/SOP.md`](docs/SOP.md) (`@gusryannn`, `@ayunoviwidiarti`, `@sintya23`)
 - **Daftar Modul (`spec.md` & `tasks.md`):**
   - [`M01-brand-foundation`](docs/modules/M01-brand-foundation/spec.md) — Brand Guide, Data Master & App Foundation ([Tasks](docs/modules/M01-brand-foundation/tasks.md))
   - [`M02-core-auth`](docs/modules/M02-core-auth/spec.md) — Autentikasi & Manajemen 4 Role / RBAC ([Tasks](docs/modules/M02-core-auth/tasks.md))
