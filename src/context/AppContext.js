@@ -1,5 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { MENU_DATA, isMenuItemAvailable } from '../data/menuData';
+import { MENU_DATA, REVIEWS, isMenuItemAvailable } from '../data/menuData';
 import {
   ROLES,
   GUEST_USER,
@@ -224,6 +224,7 @@ export const AppProvider = ({ children }) => {
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
   const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
+  const [reviews, setReviews] = useState(REVIEWS);
 
   const [cart, setCart] = useState([
     {
@@ -592,24 +593,75 @@ export const AppProvider = ({ children }) => {
     const nextStatus = approved
       ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
       : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
+    const nowIso = new Date().toISOString();
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
-          ? { ...s, status: nextStatus, adminNotes, updatedAt: new Date().toISOString() }
+          ? {
+              ...s,
+              status: nextStatus,
+              adminNotes: (adminNotes || '').trim(),
+              checkedBy: currentUser?.name || s.checkedBy || 'Admin Operasional',
+              checkedAt: nowIso,
+              updatedAt: nowIso,
+            }
           : s
       )
     );
   };
 
   const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
+    const target = submissions.find((s) => s.id === submissionId);
+    if (!target) {
+      return { ok: false, error: 'Pengajuan tidak ditemukan.' };
+    }
+    if (target.status !== SUBMISSION_STATUS.VERIFIED_BY_ADMIN) {
+      return {
+        ok: false,
+        error: 'Hanya pengajuan berstatus VERIFIED_BY_ADMIN yang dapat diputuskan Owner.',
+      };
+    }
+
+    const trimmedNotes = (ownerNotes || '').trim();
+    if (!approved && !trimmedNotes) {
+      return {
+        ok: false,
+        error: 'Alasan penolakan (ownerNotes) wajib diisi saat menolak pengajuan.',
+      };
+    }
+
     const nextStatus = approved ? SUBMISSION_STATUS.APPROVED : SUBMISSION_STATUS.REJECTED;
+    const nowIso = new Date().toISOString();
+
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
-          ? { ...s, status: nextStatus, ownerNotes, updatedAt: new Date().toISOString() }
+          ? {
+              ...s,
+              status: nextStatus,
+              ownerNotes: trimmedNotes,
+              approvedBy: currentUser?.name || 'Owner / Super Admin',
+              approvedAt: nowIso,
+              updatedAt: nowIso,
+            }
           : s
       )
     );
+
+    if (target.invoiceNumber) {
+      appendChatEntry(target.invoiceNumber, {
+        id: `msg-sys-${Date.now()}`,
+        senderType: 'system',
+        senderName: 'Sistem',
+        message: approved
+          ? `👑 Pengajuan untuk ${target.invoiceNumber} telah DISETUJUI oleh Owner.`
+          : `👑 Pengajuan untuk ${target.invoiceNumber} DITOLAK oleh Owner (${trimmedNotes}).`,
+        imageUri: null,
+        createdAt: nowIso,
+      });
+    }
+
+    return { ok: true, status: nextStatus };
   };
 
   const role = currentUser?.role || ROLES.GUEST;
@@ -927,6 +979,33 @@ export const AppProvider = ({ children }) => {
     return { ok: true, active: nextActive };
   };
 
+  const addReview = ({ rating, comment }) => {
+    if (isGuest) {
+      return { ok: false, error: 'Silakan login terlebih dahulu untuk memberikan ulasan.' };
+    }
+    const hasPurchased = orders.some((o) =>
+      o.customerId ? o.customerId === currentUser?.id : currentUser?.id === 'usr-customer-1'
+    );
+    if (!hasPurchased) {
+      return { ok: false, error: 'Anda harus berbelanja minimal 1 kali sebelum memberikan rating & ulasan.' };
+    }
+    const numericRating = Math.min(5, Math.max(1, Number(rating || 5)));
+    const trimmedComment = (comment || '').trim();
+    if (!trimmedComment) {
+      return { ok: false, error: 'Komentar ulasan wajib diisi.' };
+    }
+    const newReview = {
+      id: Date.now(),
+      customerId: currentUser?.id || '',
+      name: currentUser?.name || 'Pelanggan',
+      rating: numericRating,
+      comment: trimmedComment,
+      date: 'Baru saja',
+    };
+    setReviews((prev) => [newReview, ...prev]);
+    return { ok: true, review: newReview };
+  };
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -1031,6 +1110,8 @@ export const AppProvider = ({ children }) => {
         markNotificationsRead,
         submissions,
         createSubmission,
+        reviews,
+        addReview,
         createOrderRefundSubmission,
         verifySubmissionByAdmin,
         approveSubmissionByOwner,
