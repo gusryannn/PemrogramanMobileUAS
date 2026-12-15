@@ -3,8 +3,9 @@ import {
   View, Text, Image, ScrollView, StyleSheet,
   TouchableOpacity, TextInput, StatusBar, Alert,
 } from 'react-native';
-import { COLORS, resolveMenuImageSource } from '../../data/menuData';
+import { COLORS, isMenuItemAvailable, resolveMenuImageSource } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
+import { StatusBadge } from '../../components';
 
 const TOPPINGS = [
   { name: 'Tanpa Topping', price: 0 },
@@ -14,8 +15,11 @@ const TOPPINGS = [
 ];
 
 export default function ProductDetailScreen({ route, navigation }) {
-  const { item } = route.params;
-  const { addToCart } = useApp();
+  const routeItem = route.params?.item;
+  const { addToCart, menuItems } = useApp();
+  const item =
+    (Array.isArray(menuItems) && menuItems.find((m) => m.id === routeItem?.id)) || routeItem;
+  const available = isMenuItemAvailable(item);
 
   const [qty, setQty] = useState(1);
   const [selectedTopping, setSelectedTopping] = useState('Tanpa Topping');
@@ -27,7 +31,12 @@ export default function ProductDetailScreen({ route, navigation }) {
   const imageSource = resolveMenuImageSource(item.image, item.id);
 
   const handleAddToCart = () => {
-    addToCart(
+    if (!available) {
+      Alert.alert('Stok Habis', `${item.name} sedang habis dan tidak dapat dipesan.`);
+      return;
+    }
+
+    const result = addToCart(
       {
         ...item,
         price: unitPrice,
@@ -36,6 +45,11 @@ export default function ProductDetailScreen({ route, navigation }) {
       note,
       selectedTopping
     );
+
+    if (result && result.ok === false) {
+      Alert.alert('Stok Habis', result.error || 'Menu sedang habis dan tidak dapat dipesan.');
+      return;
+    }
 
     Alert.alert(
       'Berhasil Ditambahkan',
@@ -66,14 +80,27 @@ export default function ProductDetailScreen({ route, navigation }) {
 
         <View style={styles.body}>
           <View style={styles.badgeRow}>
-            <Text style={styles.categoryBadge}>{item.category}</Text>
+            <View style={styles.badgeGroup}>
+              <Text style={styles.categoryBadge}>{item.category}</Text>
+              {!available && <StatusBadge label="Habis" variant="danger" />}
+            </View>
             <Text style={styles.ratingText}>⭐ {item.rating} (120+ ulasan)</Text>
           </View>
 
           <Text style={styles.title}>{item.name}</Text>
-          <Text style={styles.price}>Rp {item.price.toLocaleString('id-ID')}</Text>
+          <Text style={[styles.price, !available && styles.priceUnavailable]}>
+            Rp {item.price.toLocaleString('id-ID')}
+          </Text>
 
           <Text style={styles.desc}>{item.desc}</Text>
+
+          {!available && (
+            <View style={styles.unavailableBanner}>
+              <Text style={styles.unavailableBannerText}>
+                Menu ini sedang habis dan sementara tidak dapat dimasukkan ke keranjang.
+              </Text>
+            </View>
+          )}
 
           <View style={styles.divider} />
 
@@ -85,8 +112,10 @@ export default function ProductDetailScreen({ route, navigation }) {
                 style={[
                   styles.toppingItem,
                   selectedTopping === top.name && styles.toppingItemActive,
+                  !available && styles.toppingItemDisabled,
                 ]}
                 onPress={() => setSelectedTopping(top.name)}
+                disabled={!available}
                 activeOpacity={0.8}
               >
                 <Text
@@ -113,11 +142,12 @@ export default function ProductDetailScreen({ route, navigation }) {
 
           <Text style={styles.sectionTitle}>Catatan Khusus</Text>
           <TextInput
-            style={styles.noteInput}
+            style={[styles.noteInput, !available && styles.noteInputDisabled]}
             placeholder="Contoh: Es sedikit, santan dipisah, dll."
             placeholderTextColor="#9CA3AF"
             value={note}
             onChangeText={setNote}
+            editable={available}
           />
         </View>
       </ScrollView>
@@ -127,21 +157,31 @@ export default function ProductDetailScreen({ route, navigation }) {
           <TouchableOpacity
             style={styles.qtyBtn}
             onPress={() => setQty((prev) => Math.max(1, prev - 1))}
+            disabled={!available}
           >
-            <Text style={styles.qtyBtnText}>-</Text>
+            <Text style={[styles.qtyBtnText, !available && styles.qtyBtnTextDisabled]}>-</Text>
           </TouchableOpacity>
-          <Text style={styles.qtyValue}>{qty}</Text>
+          <Text style={[styles.qtyValue, !available && styles.qtyBtnTextDisabled]}>{qty}</Text>
           <TouchableOpacity
             style={styles.qtyBtn}
             onPress={() => setQty((prev) => prev + 1)}
+            disabled={!available}
           >
-            <Text style={styles.qtyBtnText}>+</Text>
+            <Text style={[styles.qtyBtnText, !available && styles.qtyBtnTextDisabled]}>+</Text>
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.addBtn} onPress={handleAddToCart} activeOpacity={0.85}>
-          <Text style={styles.addBtnText}>
-            + Keranjang (Rp {totalPrice.toLocaleString('id-ID')})
+        <TouchableOpacity
+          style={[styles.addBtn, !available && styles.addBtnDisabled]}
+          onPress={handleAddToCart}
+          disabled={!available}
+          accessibilityState={{ disabled: !available }}
+          activeOpacity={0.85}
+        >
+          <Text style={[styles.addBtnText, !available && styles.addBtnTextDisabled]}>
+            {available
+              ? `+ Keranjang (Rp ${totalPrice.toLocaleString('id-ID')})`
+              : 'Stok Habis'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -197,6 +237,7 @@ const styles = StyleSheet.create({
     marginTop: -20,
   },
   badgeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  badgeGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryBadge: {
     fontSize: 11,
     fontWeight: '800',
@@ -210,7 +251,23 @@ const styles = StyleSheet.create({
   ratingText: { fontSize: 13, color: COLORS.gray },
   title: { fontSize: 22, fontWeight: '800', color: COLORS.text, marginBottom: 8 },
   price: { fontSize: 22, fontWeight: '800', color: COLORS.primary, marginBottom: 12 },
+  priceUnavailable: { color: COLORS.gray },
   desc: { fontSize: 14, color: COLORS.textSecondary, lineHeight: 22 },
+  unavailableBanner: {
+    marginTop: 12,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+  },
+  unavailableBannerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#DC2626',
+    lineHeight: 18,
+  },
   divider: { height: 1, backgroundColor: COLORS.grayBorder, marginVertical: 18 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 12 },
   toppingGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -223,6 +280,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.grayLight,
   },
   toppingItemActive: { borderColor: COLORS.primary, backgroundColor: COLORS.primaryLight },
+  toppingItemDisabled: { opacity: 0.55 },
   toppingName: { fontSize: 13, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
   toppingPrice: { fontSize: 12, color: COLORS.gray },
   toppingTextActive: { color: COLORS.primaryDark },
@@ -235,6 +293,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.grayBorder,
   },
+  noteInputDisabled: { opacity: 0.6 },
   bottomBar: {
     position: 'absolute',
     bottom: 0,
@@ -261,6 +320,7 @@ const styles = StyleSheet.create({
   },
   qtyBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   qtyBtnText: { fontSize: 18, fontWeight: 'bold', color: COLORS.primary },
+  qtyBtnTextDisabled: { color: COLORS.gray },
   qtyValue: { fontSize: 16, fontWeight: '700', paddingHorizontal: 10, color: COLORS.text },
   addBtn: {
     flex: 1,
@@ -270,6 +330,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  addBtnDisabled: {
+    backgroundColor: COLORS.grayBorder,
+  },
   addBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  addBtnTextDisabled: { color: COLORS.gray },
 });
 

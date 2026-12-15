@@ -1,5 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { MENU_DATA } from '../data/menuData';
+import { MENU_DATA, isMenuItemAvailable } from '../data/menuData';
 import {
   ROLES,
   GUEST_USER,
@@ -19,8 +19,68 @@ import { readStoredJson, writeStoredJson, STORAGE_KEYS } from '../utils/storage'
 
 const AppContext = createContext();
 
+/**
+ * Builds a collision-free uniqueness key for a cart line item from product ID,
+ * selected topping, and order note so distinct customizations never merge.
+ */
+export const buildCartItemKey = (productId, selectedTopping = '', note = '') => {
+  const normalizedTopping = String(selectedTopping ?? '').trim();
+  const normalizedNote = String(note ?? '').trim();
+  return JSON.stringify([productId ?? '', normalizedTopping, normalizedNote]);
+};
+
+/**
+ * Returns the uniqueness key for an existing cart item, falling back to
+ * computing it if the item predates `cartKey`.
+ */
+export const getCartItemKey = (item) => {
+  if (!item) return '';
+  return item.cartKey || buildCartItemKey(item.id, item.selectedTopping, item.note);
+};
+
+const isTargetCartItem = (item, keyOrId, selectedTopping, note, hasExactKeyMatch) => {
+  if (selectedTopping !== undefined || note !== undefined) {
+    return getCartItemKey(item) === buildCartItemKey(keyOrId, selectedTopping ?? '', note ?? '');
+  }
+  if (hasExactKeyMatch) {
+    return getCartItemKey(item) === keyOrId;
+  }
+  return item.id === keyOrId;
+};
+
+const buildInitialMenuItems = () =>
+  MENU_DATA.map((item) => ({
+    ...item,
+    available: isMenuItemAvailable(item),
+  }));
+
+const hydrateMenuItems = (savedMenuItems) => {
+  if (!Array.isArray(savedMenuItems) || savedMenuItems.length === 0) {
+    return buildInitialMenuItems();
+  }
+  const savedById = new Map(savedMenuItems.map((item) => [item.id, item]));
+  const baseIds = new Set(MENU_DATA.map((item) => item.id));
+  const mergedBase = MENU_DATA.map((baseItem) => {
+    const saved = savedById.get(baseItem.id);
+    if (!saved) {
+      return { ...baseItem, available: isMenuItemAvailable(baseItem) };
+    }
+    return {
+      ...baseItem,
+      ...saved,
+      image: baseItem.image || saved.image || '',
+      available: isMenuItemAvailable(saved),
+    };
+  });
+  const extraItems = savedMenuItems
+    .filter((item) => !baseIds.has(item.id))
+    .map((item) => ({ ...item, available: isMenuItemAvailable(item) }));
+  return [...mergedBase, ...extraItems];
+};
+
 export const AppProvider = ({ children }) => {
   const [isHydrated, setIsHydrated] = useState(false);
+  const [menuItems, setMenuItems] = useState(buildInitialMenuItems);
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
@@ -33,12 +93,14 @@ export const AppProvider = ({ children }) => {
       qty: 2,
       note: 'Sedikit es',
       selectedTopping: 'Ketan Hitam',
+      cartKey: buildCartItemKey(MENU_DATA[0].id, 'Ketan Hitam', 'Sedikit es'),
     },
     {
       ...MENU_DATA[1],
       qty: 1,
       note: 'Gula dipisah',
       selectedTopping: 'Nangka Segar',
+      cartKey: buildCartItemKey(MENU_DATA[1].id, 'Nangka Segar', 'Gula dipisah'),
     },
   ]);
 
@@ -82,35 +144,97 @@ export const AppProvider = ({ children }) => {
     },
   ]);
 
-  const addToCart = (product, qty = 1, note = '', selectedTopping = '') => {
-    setCart((prevCart) => {
-      const existingIndex = prevCart.findIndex((item) => item.id === product.id);
-      if (existingIndex > -1) {
-        const updated = [...prevCart];
-        updated[existingIndex].qty += qty;
-        return updated;
-      } else {
-        return [...prevCart, { ...product, qty, note, selectedTopping }];
-      }
-    });
+  const toggleMenuAvailability = (menuId) => {
+    setMenuItems((prev) =>
+      prev.map((item) =>
+        item.id === menuId ? { ...item, available: !isMenuItemAvailable(item) } : item
+      )
+    );
   };
 
-  const updateCartQty = (id, delta) => {
-    setCart((prevCart) =>
-      prevCart
+  const setMenuAvailability = (menuId, available) => {
+    setMenuItems((prev) =>
+      prev.map((item) => (item.id === menuId ? { ...item, available: Boolean(available) } : item))
+    );
+  };
+
+  const updateMenuItem = (menuId, updates) => {
+    setMenuItems((prev) =>
+      prev.map((item) => (item.id === menuId ? { ...item, ...updates } : item))
+    );
+  };
+
+  const addToCart = (product, qty = 1, note = '', selectedTopping = '') => {
+    if (!product) {
+      return { ok: false, error: 'Menu tidak ditemukan.' };
+    }
+    if (qty <= 0) {
+      return { ok: false, error: 'Jumlah pesanan minimal 1.' };
+    }
+    const liveItem = menuItems.find((item) => item.id === product.id);
+    if (!isMenuItemAvailable(liveItem || product) || !isMenuItemAvailable(product)) {
+      return { ok: false, error: 'Menu sedang habis dan tidak dapat dipesan.' };
+    }
+    const normalizedNote = String(note ?? '').trim();
+    const normalizedTopping = String(selectedTopping ?? '').trim();
+    const cartKey = buildCartItemKey(product.id, normalizedTopping, normalizedNote);
+    setCart((prevCart) => {
+      const existingIndex = prevCart.findIndex(
+        (item) => getCartItemKey(item) === cartKey
+      );
+      if (existingIndex > -1) {
+        const updated = [...prevCart];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          qty: updated[existingIndex].qty + qty,
+          cartKey,
+        };
+        return updated;
+      }
+      return [
+        ...prevCart,
+        {
+          ...product,
+          qty,
+          note: normalizedNote,
+          selectedTopping: normalizedTopping,
+          cartKey,
+        },
+      ];
+    });
+    return { ok: true };
+  };
+
+  const updateCartQty = (keyOrId, delta, selectedTopping, note) => {
+    setCart((prevCart) => {
+      const hasExactKeyMatch =
+        selectedTopping === undefined &&
+        note === undefined &&
+        prevCart.some((item) => getCartItemKey(item) === keyOrId);
+
+      return prevCart
         .map((item) => {
-          if (item.id === id) {
+          if (isTargetCartItem(item, keyOrId, selectedTopping, note, hasExactKeyMatch)) {
             const newQty = item.qty + delta;
             return newQty > 0 ? { ...item, qty: newQty } : null;
           }
           return item;
         })
-        .filter(Boolean)
-    );
+        .filter(Boolean);
+    });
   };
 
-  const removeFromCart = (id) => {
-    setCart((prevCart) => prevCart.filter((item) => item.id !== id));
+  const removeFromCart = (keyOrId, selectedTopping, note) => {
+    setCart((prevCart) => {
+      const hasExactKeyMatch =
+        selectedTopping === undefined &&
+        note === undefined &&
+        prevCart.some((item) => getCartItemKey(item) === keyOrId);
+
+      return prevCart.filter(
+        (item) => !isTargetCartItem(item, keyOrId, selectedTopping, note, hasExactKeyMatch)
+      );
+    });
   };
 
   const clearCart = () => {
@@ -346,6 +470,9 @@ export const AppProvider = ({ children }) => {
     (async () => {
       const saved = await readStoredJson(STORAGE_KEYS.APP_STATE, null);
       if (active && saved) {
+        if (Array.isArray(saved.menuItems) && saved.menuItems.length > 0) {
+          setMenuItems(hydrateMenuItems(saved.menuItems));
+        }
         if (Array.isArray(saved.users) && saved.users.length > 0) setUsers(saved.users);
         if (saved.currentUser) setCurrentUser(saved.currentUser);
         if (Array.isArray(saved.cart)) setCart(saved.cart);
@@ -364,6 +491,7 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     if (!isHydrated) return;
     writeStoredJson(STORAGE_KEYS.APP_STATE, {
+      menuItems,
       users,
       currentUser,
       cart,
@@ -374,6 +502,7 @@ export const AppProvider = ({ children }) => {
     });
   }, [
     isHydrated,
+    menuItems,
     users,
     currentUser,
     cart,
@@ -397,6 +526,10 @@ export const AppProvider = ({ children }) => {
         registerCustomer,
         logout,
         hasPermission,
+        menuItems,
+        toggleMenuAvailability,
+        setMenuAvailability,
+        updateMenuItem,
         cart,
         addToCart,
         updateCartQty,
