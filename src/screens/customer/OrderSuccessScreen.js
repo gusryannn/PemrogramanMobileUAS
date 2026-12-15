@@ -1,11 +1,50 @@
-import React from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView,
+  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView, AppState, ActivityIndicator, Alert,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
+import { useApp } from '../../context/AppContext';
+import { checkDokuPaymentStatus } from '../../services/dokuService';
 
 export default function OrderSuccessScreen({ route, navigation }) {
-  const { order } = route.params;
+  const { order: initialOrder } = route.params;
+  const { orders, updateOrderStatus } = useApp();
+  const order = orders.find((o) => o.id === initialOrder.id) || initialOrder;
+  const [checking, setChecking] = useState(false);
+
+  const isPaid = order.status === 'DIBAYAR' || order.status === 'SEDANG_DIKIRIM' || order.status === 'SELESAI';
+
+  const handleCheckPayment = useCallback(async (silent = false) => {
+    if (!order?.paymentUrl || isPaid) return;
+    try {
+      setChecking(true);
+      const res = await checkDokuPaymentStatus(order.id);
+      if (res.paid) {
+        updateOrderStatus(order.id, 'DIBAYAR');
+        if (!silent) {
+          Alert.alert('Pembayaran Berhasil', 'Status pesanan otomatis diperbarui menjadi Sudah Dibayar.');
+        }
+      } else if (!silent) {
+        Alert.alert('Belum Terbayar', `Status di DOKU Sandbox saat ini: ${res.transactionStatus}`);
+      }
+    } catch (err) {
+      if (!silent) {
+        Alert.alert('Gagal Cek Status', err?.message || 'Tidak dapat menghubungi DOKU Sandbox proxy.');
+      }
+    } finally {
+      setChecking(false);
+    }
+  }, [order?.id, order?.paymentUrl, isPaid, updateOrderStatus]);
+
+  useEffect(() => {
+    if (!order?.paymentUrl || isPaid) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        handleCheckPayment(true);
+      }
+    });
+    return () => sub.remove();
+  }, [order?.paymentUrl, isPaid, handleCheckPayment]);
 
   return (
     <View style={styles.container}>
@@ -24,6 +63,13 @@ export default function OrderSuccessScreen({ route, navigation }) {
           <View style={styles.invHeader}>
             <Text style={styles.invLabel}>Nomor Invoice</Text>
             <Text style={styles.invId}>{order.id}</Text>
+          </View>
+
+          <View style={styles.row}>
+            <Text style={styles.label}>Status Pembayaran:</Text>
+            <Text style={[styles.val, { color: isPaid ? COLORS.primaryDark : '#D97706' }]}>
+              {isPaid ? 'Sudah Dibayar ✅' : 'Menunggu Pembayaran'}
+            </Text>
           </View>
 
           <View style={styles.divider} />
@@ -49,6 +95,13 @@ export default function OrderSuccessScreen({ route, navigation }) {
             <Text style={styles.val}>{order.paymentMethod}</Text>
           </View>
 
+          <View style={styles.row}>
+            <Text style={styles.label}>Status Pembayaran:</Text>
+            <Text style={[styles.val, { color: isPaid ? COLORS.primaryDark : '#D97706' }]}>
+              {isPaid ? 'Sudah Dibayar ✅' : 'Menunggu Pembayaran'}
+            </Text>
+          </View>
+
           <View style={styles.divider} />
 
           <View style={styles.row}>
@@ -56,6 +109,21 @@ export default function OrderSuccessScreen({ route, navigation }) {
             <Text style={styles.totalVal}>Rp {order.total.toLocaleString('id-ID')}</Text>
           </View>
         </View>
+
+        {order?.paymentUrl && !isPaid ? (
+          <TouchableOpacity
+            style={[styles.btnTrack, { backgroundColor: '#D97706', marginBottom: 10 }]}
+            onPress={() => handleCheckPayment(false)}
+            disabled={checking}
+            activeOpacity={0.85}
+          >
+            {checking ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.btnTrackText}>Cek Status Pembayaran 🔄</Text>
+            )}
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity
           style={styles.btnTrack}
