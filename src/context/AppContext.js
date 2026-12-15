@@ -48,10 +48,55 @@ const INITIAL_ADDRESSES = [
   },
 ];
 
-const INITIAL_VOUCHERS = [
-  { code: 'CENDOL10', discountPercent: 10, active: true },
-  { code: 'BALI20', discountPercent: 20, active: true },
+export const INITIAL_VOUCHERS = [
+  {
+    id: 'vcr-1',
+    code: 'CENDOL10',
+    discountPercent: 10,
+    description: 'Diskon 10% untuk semua menu cendol',
+    approved: true,
+    active: true,
+    status: 'APPROVED',
+    approvedBy: 'Sintya Dewi',
+    approvedAt: '2026-10-01T09:00:00+08:00',
+  },
+  {
+    id: 'vcr-2',
+    code: 'BALI20',
+    discountPercent: 20,
+    description: 'Diskon 20% spesial pelanggan Bali',
+    approved: true,
+    active: true,
+    status: 'APPROVED',
+    approvedBy: 'Sintya Dewi',
+    approvedAt: '2026-10-01T09:00:00+08:00',
+  },
+  {
+    id: 'vcr-3',
+    code: 'JUNGUT15',
+    discountPercent: 15,
+    description: 'Promo akhir pekan diskon 15% (menunggu approval Owner)',
+    approved: false,
+    active: false,
+    status: 'PENDING_APPROVAL',
+    approvedBy: null,
+    approvedAt: null,
+  },
 ];
+
+/**
+ * Return true when a voucher is approved by Owner and currently active.
+ */
+export const isVoucherUsable = (voucher) => {
+  if (!voucher || !voucher.code) return false;
+  if (voucher.active === false) return false;
+  if (voucher.approved === false) return false;
+  if (voucher.status) {
+    const upper = String(voucher.status).trim().toUpperCase();
+    if (upper !== 'APPROVED' && upper !== 'ACTIVE') return false;
+  }
+  return Number(voucher.discountPercent) > 0;
+};
 
 const INITIAL_SUBMISSIONS = [
   {
@@ -175,7 +220,7 @@ export const AppProvider = ({ children }) => {
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [addresses, setAddresses] = useState(INITIAL_ADDRESSES);
-  const [vouchers] = useState(INITIAL_VOUCHERS);
+  const [vouchers, setVouchers] = useState(INITIAL_VOUCHERS);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
   const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
@@ -602,6 +647,9 @@ export const AppProvider = ({ children }) => {
     if (!matched) {
       return { ok: false, error: 'Email atau password tidak sesuai.' };
     }
+    if (matched.isActive === false) {
+      return { ok: false, error: 'Akun Anda sedang dinonaktifkan oleh Owner.' };
+    }
     return applyAuthenticatedUser(matched);
   };
 
@@ -725,6 +773,160 @@ export const AppProvider = ({ children }) => {
 
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
+  const updateUserRole = (userId, nextRole) => {
+    if (nextRole !== ROLES.CUSTOMER && nextRole !== ROLES.ADMIN) {
+      return { ok: false, error: 'Role tujuan hanya boleh customer atau admin.' };
+    }
+    const target = users.find((u) => u.id === userId);
+    if (!target) {
+      return { ok: false, error: 'Pengguna tidak ditemukan.' };
+    }
+    if (target.role === ROLES.SUPER_ADMIN) {
+      return { ok: false, error: 'Role Owner / Super Admin tidak dapat diubah.' };
+    }
+    if (target.role === nextRole) {
+      return { ok: true, user: sanitizeUser(target) };
+    }
+    const nextBadge =
+      nextRole === ROLES.ADMIN ? 'Admin Operasional' : 'Pelanggan Setia Jungut';
+    const updatedRaw = { ...target, role: nextRole, badge: nextBadge };
+
+    setUsers((prev) => prev.map((u) => (u.id === userId ? updatedRaw : u)));
+    if (currentUser?.id === userId) {
+      setCurrentUser(sanitizeUser(updatedRaw));
+    }
+    return { ok: true, user: sanitizeUser(updatedRaw) };
+  };
+
+  const toggleUserActive = (userId) => {
+    const target = users.find((u) => u.id === userId);
+    if (!target) {
+      return { ok: false, error: 'Pengguna tidak ditemukan.' };
+    }
+    if (target.role === ROLES.SUPER_ADMIN || target.id === currentUser?.id) {
+      return { ok: false, error: 'Akun Owner / akun aktif saat ini tidak dapat dinonaktifkan.' };
+    }
+    const nextActive = target.isActive === false;
+    const updatedRaw = { ...target, isActive: nextActive };
+    setUsers((prev) => prev.map((u) => (u.id === userId ? updatedRaw : u)));
+    return { ok: true, user: sanitizeUser(updatedRaw), isActive: nextActive };
+  };
+
+  const activeVouchers = vouchers.filter(isVoucherUsable);
+
+  const findVoucher = (codeOrId) => {
+    const normalized = String(codeOrId || '').trim().toUpperCase();
+    if (!normalized) return null;
+    return (
+      vouchers.find(
+        (v) =>
+          String(v.id || '').trim().toUpperCase() === normalized ||
+          String(v.code || '').trim().toUpperCase() === normalized
+      ) || null
+    );
+  };
+
+  const validateVoucher = (code, subtotal = 0) => {
+    const normalizedCode = String(code || '').trim().toUpperCase();
+    if (!normalizedCode) {
+      return { valid: false, discount: 0, error: 'Masukkan kode voucher terlebih dahulu.' };
+    }
+    const found = findVoucher(normalizedCode);
+    if (!found) {
+      return { valid: false, discount: 0, error: 'Kode voucher tidak ditemukan.' };
+    }
+    if (!isVoucherUsable(found)) {
+      return {
+        valid: false,
+        discount: 0,
+        error: 'Voucher belum disetujui Owner atau sedang tidak aktif.',
+      };
+    }
+    const percent = Number(found.discountPercent) || 0;
+    const discount = Math.round(Math.max(0, subtotal) * (percent / 100));
+    return {
+      valid: true,
+      voucher: found,
+      discount,
+      label: `${found.code} (Diskon ${percent}%)`,
+    };
+  };
+
+  const createVoucher = ({ code, discountPercent, description = '', autoApprove = false }) => {
+    const normalizedCode = String(code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '');
+    const percent = Number(discountPercent);
+    if (!normalizedCode || normalizedCode.length < 3) {
+      return { ok: false, error: 'Kode voucher minimal 3 karakter.' };
+    }
+    if (Number.isNaN(percent) || percent <= 0 || percent > 100) {
+      return { ok: false, error: 'Persentase diskon harus antara 1% hingga 100%.' };
+    }
+    if (findVoucher(normalizedCode)) {
+      return { ok: false, error: `Kode voucher ${normalizedCode} sudah terdaftar.` };
+    }
+    const shouldApprove = Boolean(autoApprove);
+    const nowIso = new Date().toISOString();
+    const newVoucher = {
+      id: `vcr-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+      code: normalizedCode,
+      discountPercent: Math.round(percent),
+      description: String(description || '').trim() || `Diskon ${Math.round(percent)}%`,
+      approved: shouldApprove,
+      active: shouldApprove,
+      status: shouldApprove ? 'APPROVED' : 'PENDING_APPROVAL',
+      approvedBy: shouldApprove ? currentUser?.name || 'Owner / Super Admin' : null,
+      approvedAt: shouldApprove ? nowIso : null,
+    };
+    setVouchers((prev) => [newVoucher, ...prev]);
+    return { ok: true, voucher: newVoucher };
+  };
+
+  const approveVoucher = (codeOrId, approved = true) => {
+    const target = findVoucher(codeOrId);
+    if (!target) {
+      return { ok: false, error: 'Voucher tidak ditemukan.' };
+    }
+    const nowIso = new Date().toISOString();
+    const isApproved = Boolean(approved);
+    setVouchers((prev) =>
+      prev.map((v) =>
+        v.id === target.id || v.code === target.code
+          ? {
+              ...v,
+              approved: isApproved,
+              active: isApproved,
+              status: isApproved ? 'APPROVED' : 'REJECTED',
+              approvedBy: currentUser?.name || 'Owner / Super Admin',
+              approvedAt: nowIso,
+            }
+          : v
+      )
+    );
+    return { ok: true, approved: isApproved };
+  };
+
+  const toggleVoucherActive = (codeOrId) => {
+    const target = findVoucher(codeOrId);
+    if (!target) {
+      return { ok: false, error: 'Voucher tidak ditemukan.' };
+    }
+    if (target.approved === false || target.status === 'PENDING_APPROVAL' || target.status === 'REJECTED') {
+      return { ok: false, error: 'Voucher harus disetujui Owner sebelum dapat diaktifkan.' };
+    }
+    const nextActive = target.active === false;
+    setVouchers((prev) =>
+      prev.map((v) =>
+        v.id === target.id || v.code === target.code
+          ? { ...v, active: nextActive }
+          : v
+      )
+    );
+    return { ok: true, active: nextActive };
+  };
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -736,6 +938,9 @@ export const AppProvider = ({ children }) => {
         if (Array.isArray(saved.users) && saved.users.length > 0) setUsers(saved.users);
         if (saved.currentUser) setCurrentUser(saved.currentUser);
         if (Array.isArray(saved.addresses)) setAddresses(saved.addresses);
+        if (Array.isArray(saved.vouchers) && saved.vouchers.length > 0) {
+          setVouchers(saved.vouchers);
+        }
         if (Array.isArray(saved.cart)) setCart(saved.cart);
         if (Array.isArray(saved.orders)) setOrders(saved.orders);
         if (saved.chatMessagesByOrder) setChatMessagesByOrder(saved.chatMessagesByOrder);
@@ -756,6 +961,7 @@ export const AppProvider = ({ children }) => {
       users,
       currentUser,
       addresses,
+      vouchers,
       cart,
       orders,
       chatMessagesByOrder,
@@ -768,6 +974,7 @@ export const AppProvider = ({ children }) => {
     users,
     currentUser,
     addresses,
+    vouchers,
     cart,
     orders,
     chatMessagesByOrder,
@@ -794,6 +1001,13 @@ export const AppProvider = ({ children }) => {
         removeAddress,
         setDefaultAddress,
         vouchers,
+        activeVouchers,
+        validateVoucher,
+        createVoucher,
+        approveVoucher,
+        toggleVoucherActive,
+        updateUserRole,
+        toggleUserActive,
         hasPermission,
         menuItems,
         toggleMenuAvailability,

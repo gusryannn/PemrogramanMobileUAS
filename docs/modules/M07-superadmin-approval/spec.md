@@ -42,5 +42,5 @@ Menyediakan antarmuka khusus bagi **Super Admin (Owner / Pemimpin Usaha)** untuk
 ## 4. Acceptance Criteria
 - [ ] Super Admin hanya bisa mengeksekusi tombol Approve/Reject final pada item yang sudah melalui verifikasi Admin (`VERIFIED_BY_ADMIN`), atau melihat alasan bila masih di antrean Admin.
 - [ ] Keputusan `APPROVED` / `REJECTED` oleh Owner langsung terlihat pada status riwayat pengajuan milik Customer (`M08`).
-- [ ] Voucher baru yang disetujui Owner langsung dapat digunakan di `CartScreen` (`M04`).
+- [x] Voucher baru yang disetujui Owner langsung dapat digunakan di `CartScreen` (`M04`).
 - [x] Total omzet pada Dashboard Owner dihitung akurat dari state `orders` di `AppContext`.
