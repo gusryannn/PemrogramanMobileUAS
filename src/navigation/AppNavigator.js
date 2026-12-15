@@ -30,6 +30,7 @@ import ContactScreen from '../screens/customer/ContactScreen';
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
 import AdminOrdersScreen from '../screens/admin/AdminOrdersScreen';
 import OwnerDashboardScreen from '../screens/superadmin/OwnerDashboardScreen';
+import OwnerApprovalScreen from '../screens/superadmin/OwnerApprovalScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -90,6 +91,7 @@ export const SUPER_ADMIN_TABS = [
     headerTitle: 'Approval Final',
     icon: '👑',
     taskId: 'M07-superadmin-T03',
+    component: OwnerApprovalScreen,
     summary:
       'Approval final pengajuan franchise/kemitraan, pesanan katering besar, dan refund yang telah dicek Admin.',
   },

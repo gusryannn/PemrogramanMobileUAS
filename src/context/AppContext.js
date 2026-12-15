@@ -548,24 +548,75 @@ export const AppProvider = ({ children }) => {
     const nextStatus = approved
       ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
       : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
+    const nowIso = new Date().toISOString();
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
-          ? { ...s, status: nextStatus, adminNotes, updatedAt: new Date().toISOString() }
+          ? {
+              ...s,
+              status: nextStatus,
+              adminNotes: (adminNotes || '').trim(),
+              checkedBy: currentUser?.name || s.checkedBy || 'Admin Operasional',
+              checkedAt: nowIso,
+              updatedAt: nowIso,
+            }
           : s
       )
     );
   };
 
   const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
+    const target = submissions.find((s) => s.id === submissionId);
+    if (!target) {
+      return { ok: false, error: 'Pengajuan tidak ditemukan.' };
+    }
+    if (target.status !== SUBMISSION_STATUS.VERIFIED_BY_ADMIN) {
+      return {
+        ok: false,
+        error: 'Hanya pengajuan berstatus VERIFIED_BY_ADMIN yang dapat diputuskan Owner.',
+      };
+    }
+
+    const trimmedNotes = (ownerNotes || '').trim();
+    if (!approved && !trimmedNotes) {
+      return {
+        ok: false,
+        error: 'Alasan penolakan (ownerNotes) wajib diisi saat menolak pengajuan.',
+      };
+    }
+
     const nextStatus = approved ? SUBMISSION_STATUS.APPROVED : SUBMISSION_STATUS.REJECTED;
+    const nowIso = new Date().toISOString();
+
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
-          ? { ...s, status: nextStatus, ownerNotes, updatedAt: new Date().toISOString() }
+          ? {
+              ...s,
+              status: nextStatus,
+              ownerNotes: trimmedNotes,
+              approvedBy: currentUser?.name || 'Owner / Super Admin',
+              approvedAt: nowIso,
+              updatedAt: nowIso,
+            }
           : s
       )
     );
+
+    if (target.invoiceNumber) {
+      appendChatEntry(target.invoiceNumber, {
+        id: `msg-sys-${Date.now()}`,
+        senderType: 'system',
+        senderName: 'Sistem',
+        message: approved
+          ? `👑 Pengajuan untuk ${target.invoiceNumber} telah DISETUJUI oleh Owner.`
+          : `👑 Pengajuan untuk ${target.invoiceNumber} DITOLAK oleh Owner (${trimmedNotes}).`,
+        imageUri: null,
+        createdAt: nowIso,
+      });
+    }
+
+    return { ok: true, status: nextStatus };
   };
 
   const role = currentUser?.role || ROLES.GUEST;
