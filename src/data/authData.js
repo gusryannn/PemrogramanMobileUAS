@@ -99,3 +99,39 @@ export function canAccessRolePermission(role, permission) {
   const perms = ROLE_PERMISSIONS[role] || [];
   return perms.includes(permission);
 }
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Validate standard email format.
+ */
+export function validateEmailFormat(email) {
+  return EMAIL_PATTERN.test(String(email || '').trim().toLowerCase());
+}
+
+/**
+ * Validate customer registration inputs matching web CustomerAuth rules.
+ */
+export function validateRegistrationForm({ name, email, phone, password, confirmPass }) {
+  const cleanName = String(name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPhone = String(phone || '').trim();
+
+  if (!cleanName || !cleanEmail || !cleanPhone || !password) {
+    return { valid: false, error: 'Semua field wajib diisi.' };
+  }
+  if (!validateEmailFormat(cleanEmail)) {
+    return { valid: false, error: 'Format email tidak valid.' };
+  }
+  if (String(password).length < 6) {
+    return { valid: false, error: 'Password minimal 6 karakter.' };
+  }
+  if (confirmPass !== undefined && password !== confirmPass) {
+    return { valid: false, error: 'Password dan konfirmasi password tidak cocok.' };
+  }
+
+  return {
+    valid: true,
+    values: { name: cleanName, email: cleanEmail, phone: cleanPhone, password },
+  };
+}

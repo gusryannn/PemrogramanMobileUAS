@@ -1,49 +1,95 @@
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet,
-  TouchableOpacity, TextInput, StatusBar,
+  TouchableOpacity, TextInput, StatusBar, Alert,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
+import { ORDER_STATUS, getOrderStatusMeta } from '../../data/orderData';
 import { useApp } from '../../context/AppContext';
 
 export default function OrderHistoryScreen({ navigation }) {
-  const { orders } = useApp();
+  const { isGuest, orders, findOrderByInvoice, unreadNotifCount, markNotificationsRead } = useApp();
   const [filter, setFilter] = useState('Semua');
   const [searchInv, setSearchInv] = useState('');
+  const [manualInvoice, setManualInvoice] = useState('');
+
+  if (isGuest) {
+    return (
+      <View style={styles.guestContainer}>
+        <StatusBar backgroundColor={COLORS.primaryDark} barStyle="light-content" />
+        <View style={styles.guestCard}>
+          <Text style={styles.guestIcon}>🔒</Text>
+          <Text style={styles.guestTitle}>Silakan Masuk Terlebih Dahulu</Text>
+          <Text style={styles.guestDesc}>
+            Anda sedang dalam Mode Tamu. Masuk atau daftar untuk melihat riwayat pesanan, melacak pengiriman, dan chat dengan kurir.
+          </Text>
+          <TouchableOpacity
+            style={styles.btnLogin}
+            onPress={() => navigation.navigate('Login', { redirectTo: 'Orders' })}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.btnLoginText}>Masuk / Daftar Sekarang</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  const handleManualTrack = () => {
+    const query = manualInvoice.trim();
+    if (!query) {
+      Alert.alert('Peringatan', 'Silakan masukkan nomor invoice terlebih dahulu.');
+      return;
+    }
+    const found = findOrderByInvoice(query);
+    if (!found) {
+      Alert.alert('Tidak Ditemukan', `Pesanan dengan nomor invoice "${query}" tidak ditemukan.`);
+      return;
+    }
+    markNotificationsRead();
+    navigation.navigate('OrderTrack', { order: found });
+  };
 
   const filteredOrders = orders.filter((o) => {
     const matchSearch = o.id.toLowerCase().includes(searchInv.toLowerCase());
-    if (filter === 'Semua') return matchSearch;
-    if (filter === 'Berlangsung') {
-      return matchSearch && o.status !== 'SELESAI';
-    }
-    if (filter === 'Selesai') {
-      return matchSearch && o.status === 'SELESAI';
-    }
+    const canonical = getOrderStatusMeta(o.status).canonical;
+    if (filter === 'Berlangsung') return matchSearch && canonical !== ORDER_STATUS.SELESAI;
+    if (filter === 'Selesai') return matchSearch && canonical === ORDER_STATUS.SELESAI;
     return matchSearch;
   });
-
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'MENUNGGU_PEMBAYARAN':
-        return { bg: '#FEF3C7', text: '#D97706', label: 'Menunggu Bayar' };
-      case 'SEDANG_DIKIRIM':
-        return { bg: '#DBEAFE', text: '#1D4ED8', label: 'Sedang Dikirim 🛵' };
-      case 'SELESAI':
-        return { bg: '#D1FAE5', text: '#059669', label: 'Selesai ✓' };
-      default:
-        return { bg: '#E5E7EB', text: '#374151', label: status };
-    }
-  };
 
   return (
     <View style={styles.container}>
       <StatusBar backgroundColor={COLORS.primaryDark} barStyle="light-content" />
 
+      <View style={styles.manualCard}>
+        <View style={styles.manualHeaderRow}>
+          <Text style={styles.manualTitle}>Lacak Manual Nomor Invoice</Text>
+          {unreadNotifCount > 0 && (
+            <TouchableOpacity style={styles.notifPill} onPress={markNotificationsRead}>
+              <Text style={styles.notifPillText}>🔔 {unreadNotifCount} Update Baru</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        <View style={styles.manualRow}>
+          <TextInput
+            style={styles.manualInput}
+            placeholder="Contoh: INV-20261026-001"
+            placeholderTextColor="#9CA3AF"
+            value={manualInvoice}
+            onChangeText={setManualInvoice}
+            autoCapitalize="characters"
+          />
+          <TouchableOpacity style={styles.manualBtn} onPress={handleManualTrack} activeOpacity={0.85}>
+            <Text style={styles.manualBtnText}>Lacak</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <View style={styles.searchBox}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Cari nomor invoice (misal: INV-...)"
+          placeholder="Filter daftar pesanan berdasarkan invoice..."
           placeholderTextColor="#9CA3AF"
           value={searchInv}
           onChangeText={setSearchInv}
@@ -75,7 +121,7 @@ export default function OrderHistoryScreen({ navigation }) {
           </View>
         ) : (
           filteredOrders.map((order) => {
-            const badge = getStatusBadge(order.status);
+            const badge = getOrderStatusMeta(order.status);
             return (
               <View key={order.id} style={styles.orderCard}>
                 <View style={styles.cardHeader}>
@@ -111,10 +157,13 @@ export default function OrderHistoryScreen({ navigation }) {
 
                   <TouchableOpacity
                     style={styles.btnTrack}
-                    onPress={() => navigation.navigate('OrderTrack', { order })}
+                    onPress={() => {
+                      markNotificationsRead();
+                      navigation.navigate('OrderTrack', { order });
+                    }}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.btnTrackText}>Lacak Pesanan →</Text>
+                    <Text style={styles.btnTrackText}>Lacak & Chat →</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -128,7 +177,68 @@ export default function OrderHistoryScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  searchBox: { padding: 16, paddingBottom: 8 },
+  guestContainer: {
+    flex: 1,
+    backgroundColor: COLORS.cream,
+    justifyContent: 'center',
+    padding: 24,
+  },
+  guestCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    elevation: 3,
+  },
+  guestIcon: { fontSize: 48, marginBottom: 12 },
+  guestTitle: { fontSize: 20, fontWeight: '800', color: COLORS.primaryDark, marginBottom: 8, textAlign: 'center' },
+  guestDesc: { fontSize: 13, color: COLORS.gray, textAlign: 'center', lineHeight: 20, marginBottom: 20 },
+  btnLogin: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 24,
+    width: '100%',
+    alignItems: 'center',
+  },
+  btnLoginText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  manualCard: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 16,
+    marginTop: 14,
+    borderRadius: 14,
+    padding: 12,
+    elevation: 2,
+  },
+  manualHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  manualTitle: { fontSize: 13, fontWeight: '800', color: COLORS.primaryDark },
+  notifPill: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  notifPillText: { fontSize: 11, fontWeight: '700', color: '#DC2626' },
+  manualRow: { flexDirection: 'row', gap: 8 },
+  manualInput: {
+    flex: 1,
+    backgroundColor: COLORS.grayLight,
+    borderWidth: 1,
+    borderColor: COLORS.grayBorder,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: COLORS.text,
+  },
+  manualBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+  },
+  manualBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  searchBox: { padding: 16, paddingTop: 10, paddingBottom: 8 },
   searchInput: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -204,4 +314,3 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginBottom: 4 },
   emptySub: { fontSize: 13, color: COLORS.gray, textAlign: 'center', lineHeight: 18 },
 });
-
