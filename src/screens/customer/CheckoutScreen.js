@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet,
-  TouchableOpacity, TextInput, Alert, StatusBar,
+  TouchableOpacity, TextInput, Alert, StatusBar, Linking, ActivityIndicator,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
+import { createDokuCheckoutPayment } from '../../services/dokuService';
 
 const BALI_ZONES = [
   { name: 'Kota Denpasar (Pusat)', fee: 5000, est: '30-45 mnt' },
@@ -30,17 +31,44 @@ export default function CheckoutScreen({ route, navigation }) {
   const [address, setAddress] = useState('Jl. Hayam Wuruk No. 45, Kesiman');
   const [selectedZone, setSelectedZone] = useState(BALI_ZONES[0]);
   const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHODS[0].name);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const deliveryFee = selectedZone.fee;
   const grandTotal = subtotal - discount + deliveryFee;
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
     if (!customerName.trim() || !phone.trim() || !address.trim()) {
       Alert.alert('Data Belum Lengkap', 'Nama, nomor telepon, dan alamat wajib diisi.');
       return;
     }
 
     const newInvoice = `INV-${Date.now().toString().slice(-8)}`;
+    const isCod = paymentMethod.includes('COD');
+    let paymentUrl = null;
+
+    if (!isCod) {
+      try {
+        setIsSubmitting(true);
+        const result = await createDokuCheckoutPayment({
+          invoiceNumber: newInvoice,
+          amount: grandTotal,
+          customerName,
+          customerPhone: phone,
+          items: cart.map((i) => ({ name: i.name, qty: i.qty, price: i.price })),
+        });
+        paymentUrl = result.paymentUrl;
+      } catch (err) {
+        setIsSubmitting(false);
+        Alert.alert(
+          'Gagal Membuka DOKU Sandbox',
+          `${err?.message || 'Pastikan server proxy DOKU berjalan (node server/doku-proxy.js).'}\n\nJika testing di HP fisik, set EXPO_PUBLIC_DOKU_PROXY_URL ke IP laptop kamu.`
+        );
+        return;
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+
     const newOrder = {
       id: newInvoice,
       date: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) + ' WITA',
@@ -56,9 +84,14 @@ export default function CheckoutScreen({ route, navigation }) {
       address,
       zone: selectedZone.name,
       paymentMethod,
+      paymentUrl,
     };
 
     addOrder(newOrder);
+
+    if (paymentUrl) {
+      Linking.openURL(paymentUrl).catch(() => {});
+    }
 
     navigation.replace('OrderSuccess', { order: newOrder });
   };
