@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, StyleSheet,
   TouchableOpacity, Image, TextInput, Alert, StatusBar,
 } from 'react-native';
-import { COLORS } from '../../data/menuData';
+import { COLORS, resolveMenuImageSource } from '../../data/menuData';
 import { useApp, getCartItemKey } from '../../context/AppContext';
 
 export default function CartScreen({ navigation }) {
@@ -69,12 +69,17 @@ export default function CartScreen({ navigation }) {
 
         {cart.map((item) => {
           const itemKey = getCartItemKey(item);
+          const imageSource = resolveMenuImageSource(item.image, item.id);
           return (
             <View key={itemKey} style={styles.cartCard}>
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.cardImg} />
-              ) : null}
-              <View style={[styles.cardInfo, item.image ? { marginLeft: 12 } : null]}>
+              {imageSource ? (
+                <Image source={imageSource} style={styles.cardImg} resizeMode="cover" />
+              ) : (
+                <View style={[styles.cardImg, styles.placeholderImg]}>
+                  <Text style={styles.placeholderEmoji}>🍵</Text>
+                </View>
+              )}
+              <View style={[styles.cardInfo, { marginLeft: 12 }]}>
                 <View style={styles.cardTopRow}>
                   <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
                   <TouchableOpacity onPress={() => removeFromCart(itemKey)}>
