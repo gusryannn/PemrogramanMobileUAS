@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   Image, StatusBar, FlatList,
 } from 'react-native';
-import { COLORS, MENU_DATA, REVIEWS } from '../../data/menuData';
+import { COLORS, MENU_DATA, REVIEWS, resolveMenuImageSource } from '../../data/menuData';
 
 const STATS = [
   { value: '5.000+', label: 'Pelanggan/Bulan', emoji: '😊' },
@@ -85,26 +85,33 @@ export default function HomeScreen({ navigation }) {
           </TouchableOpacity>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 4 }}>
-          {featuredMenu.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.menuCard}
-              onPress={() => navigation.navigate('ProductDetail', { item })}
-              activeOpacity={0.9}
-            >
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.menuCardImage} />
-              ) : null}
-              <View style={styles.menuCardBody}>
-                <Text style={styles.menuCardName}>{item.name}</Text>
-                <View style={styles.menuCardRatingRow}>
-                  <Text style={styles.menuCardRating}>⭐ {item.rating}</Text>
-                  <Text style={styles.menuCardCategory}>{item.category}</Text>
+          {featuredMenu.map((item) => {
+            const imageSource = resolveMenuImageSource(item.image, item.id);
+            return (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.menuCard}
+                onPress={() => navigation.navigate('ProductDetail', { item })}
+                activeOpacity={0.9}
+              >
+                {imageSource ? (
+                  <Image source={imageSource} style={styles.menuCardImage} resizeMode="cover" />
+                ) : (
+                  <View style={[styles.menuCardImage, styles.placeholderImage]}>
+                    <Text style={styles.placeholderEmoji}>🍵</Text>
+                  </View>
+                )}
+                <View style={styles.menuCardBody}>
+                  <Text style={styles.menuCardName}>{item.name}</Text>
+                  <View style={styles.menuCardRatingRow}>
+                    <Text style={styles.menuCardRating}>⭐ {item.rating}</Text>
+                    <Text style={styles.menuCardCategory}>{item.category}</Text>
+                  </View>
+                  <Text style={styles.menuCardPrice}>Rp {item.price.toLocaleString('id-ID')}</Text>
                 </View>
-                <Text style={styles.menuCardPrice}>Rp {item.price.toLocaleString('id-ID')}</Text>
-              </View>
-            </TouchableOpacity>
-          ))}
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 

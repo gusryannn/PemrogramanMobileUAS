@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, StyleSheet,
   TouchableOpacity, Image, TextInput, Alert, StatusBar,
 } from 'react-native';
-import { COLORS } from '../../data/menuData';
+import { COLORS, resolveMenuImageSource } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
 
 export default function CartScreen({ navigation }) {
@@ -67,12 +67,18 @@ export default function CartScreen({ navigation }) {
 
         <Text style={styles.sectionHeader}>Daftar Pesanan ({cart.length} item)</Text>
 
-        {cart.map((item) => (
-          <View key={item.id} style={styles.cartCard}>
-            {item.image ? (
-              <Image source={{ uri: item.image }} style={styles.cardImg} />
-            ) : null}
-            <View style={[styles.cardInfo, item.image ? { marginLeft: 12 } : null]}>
+        {cart.map((item) => {
+          const imageSource = resolveMenuImageSource(item.image, item.id);
+          return (
+            <View key={item.id} style={styles.cartCard}>
+              {imageSource ? (
+                <Image source={imageSource} style={styles.cardImg} resizeMode="cover" />
+              ) : (
+                <View style={[styles.cardImg, styles.placeholderImg]}>
+                  <Text style={styles.placeholderEmoji}>🍵</Text>
+                </View>
+              )}
+              <View style={[styles.cardInfo, { marginLeft: 12 }]}>
               <View style={styles.cardTopRow}>
                 <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
                 <TouchableOpacity onPress={() => removeFromCart(item.id)}>
@@ -108,7 +114,8 @@ export default function CartScreen({ navigation }) {
               </View>
             </View>
           </View>
-        ))}
+          );
+        })}
 
         <View style={styles.voucherCard}>
           <Text style={styles.voucherLabel}>Punya Kode Promo?</Text>

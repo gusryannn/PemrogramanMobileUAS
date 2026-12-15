@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, Image, StatusBar,
 } from 'react-native';
-import { COLORS, MENU_DATA } from '../../data/menuData';
+import { COLORS, MENU_DATA, resolveMenuImageSource } from '../../data/menuData';
 
 const CATEGORIES = ['Semua', 'Cendol', 'Minuman', 'Topping'];
 
@@ -70,34 +70,41 @@ export default function MenuScreen({ navigation }) {
           </View>
         ) : (
           <View style={styles.cardGrid}>
-            {filtered.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.card}
-                onPress={() => navigation.navigate('ProductDetail', { item })}
-                activeOpacity={0.9}
-              >
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.cardImage} />
-                ) : null}
-                <View style={styles.cardBody}>
-                  {item.popular && (
-                    <View style={styles.popularBadgeInline}>
-                      <Text style={styles.popularText}>★ Populer</Text>
+            {filtered.map((item) => {
+              const imageSource = resolveMenuImageSource(item.image, item.id);
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.card}
+                  onPress={() => navigation.navigate('ProductDetail', { item })}
+                  activeOpacity={0.9}
+                >
+                  {imageSource ? (
+                    <Image source={imageSource} style={styles.cardImage} resizeMode="cover" />
+                  ) : (
+                    <View style={[styles.cardImage, styles.placeholderImage]}>
+                      <Text style={styles.placeholderEmoji}>🍵</Text>
                     </View>
                   )}
-                  <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
-                  <Text style={styles.cardDesc} numberOfLines={2}>{item.desc}</Text>
-                  <View style={styles.cardFooter}>
-                    <Text style={styles.cardPrice}>Rp {item.price.toLocaleString('id-ID')}</Text>
-                    <TouchableOpacity style={styles.addBtn}
-                      onPress={() => navigation.navigate('ProductDetail', { item })}>
-                      <Text style={styles.addBtnText}>+ Pesan</Text>
-                    </TouchableOpacity>
+                  <View style={styles.cardBody}>
+                    {item.popular && (
+                      <View style={styles.popularBadgeInline}>
+                        <Text style={styles.popularText}>★ Populer</Text>
+                      </View>
+                    )}
+                    <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                    <Text style={styles.cardDesc} numberOfLines={2}>{item.desc}</Text>
+                    <View style={styles.cardFooter}>
+                      <Text style={styles.cardPrice}>Rp {item.price.toLocaleString('id-ID')}</Text>
+                      <TouchableOpacity style={styles.addBtn}
+                        onPress={() => navigation.navigate('ProductDetail', { item })}>
+                        <Text style={styles.addBtnText}>+ Pesan</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                </View>
-              </TouchableOpacity>
-            ))}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
         <View style={{ height: 20 }} />
