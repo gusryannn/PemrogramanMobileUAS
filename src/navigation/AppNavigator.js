@@ -1,10 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../data/menuData';
+import { ROLES } from '../data/authData';
+import { SUBMISSION_STATUS } from '../data/orderData';
 import { useApp } from '../context/AppContext';
 
 import SplashScreen from '../screens/auth/SplashScreen';
@@ -27,18 +29,189 @@ import ContactScreen from '../screens/customer/ContactScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const SuperAdminTab = createBottomTabNavigator();
 
-function MainTabNavigator() {
-  const { cart } = useApp();
-  const insets = useSafeAreaInsets();
-  const totalCartCount = cart.reduce((acc, item) => acc + item.qty, 0);
+export const SUPER_ADMIN_TABS = [
+  {
+    name: 'OwnerDashboard',
+    title: 'Dashboard',
+    headerTitle: 'Dashboard Owner',
+    icon: '📊',
+    taskId: 'M07-superadmin-T02',
+    summary:
+      'Ringkasan omzet penjualan, total transaksi berhasil, rata-rata nilai pesanan, dan KPI outlet.',
+  },
+  {
+    name: 'OwnerApproval',
+    title: 'Approval',
+    headerTitle: 'Approval Final',
+    icon: '👑',
+    taskId: 'M07-superadmin-T03',
+    summary:
+      'Approval final pengajuan franchise/kemitraan, pesanan katering besar, dan refund yang telah dicek Admin.',
+  },
+  {
+    name: 'OwnerUsersVoucher',
+    title: 'User & Promo',
+    headerTitle: 'Role & Voucher',
+    icon: '🎟️',
+    taskId: 'M07-superadmin-T04',
+    summary:
+      'Manajemen role pengguna (Customer/Admin) serta aktivasi kode voucher promo outlet.',
+  },
+];
 
+/**
+ * Resolve active user role from AppContext state, defaulting to Guest.
+ */
+export function resolveUserRole(appContext) {
+  const user = appContext?.currentUser || appContext?.user;
+  return user?.role || appContext?.role || ROLES.GUEST;
+}
+
+function getSharedTabBarOptions(insets, activeTintColor = COLORS.primary) {
   const bottomInset = insets.bottom > 0 ? insets.bottom : (Platform.OS === 'ios' ? 24 : 12);
   const barHeight = 56 + bottomInset;
+  return {
+    tabBarActiveTintColor: activeTintColor,
+    tabBarInactiveTintColor: COLORS.gray,
+    tabBarStyle: {
+      backgroundColor: '#FFFFFF',
+      borderTopColor: COLORS.grayBorder,
+      height: barHeight,
+      paddingBottom: bottomInset,
+      paddingTop: 8,
+      elevation: 8,
+      shadowColor: '#000',
+      shadowOpacity: 0.08,
+      shadowOffset: { width: 0, height: -2 },
+      shadowRadius: 6,
+    },
+    tabBarLabelStyle: {
+      fontSize: 11,
+      fontWeight: '700',
+      marginTop: 2,
+    },
+  };
+}
+
+function renderTabIcon(icon, focused, badge) {
+  return (
+    <View style={styles.iconWrapper}>
+      <Text style={{ fontSize: focused ? 22 : 19 }}>{icon}</Text>
+      {badge ? (
+        <View style={styles.badgeContainer}>
+          <Text style={styles.badgeText}>{badge}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Placeholder screen for Super Admin tabs until M07 screens (T02–T04) are implemented.
+ */
+function SuperAdminModulePlaceholder({ tabConfig, navigation }) {
+  const appContext = useApp() || {};
+  const activeUser = appContext.currentUser || appContext.user;
+
+  const handleLogout = () => {
+    if (typeof appContext.logout === 'function') {
+      appContext.logout();
+    }
+    navigation.replace('Login');
+  };
+
+  return (
+    <View style={styles.ownerPlaceholderContainer}>
+      <View style={styles.ownerPlaceholderCard}>
+        <View style={styles.ownerRoleBadge}>
+          <Text style={styles.ownerRoleBadgeText}>OWNER / SUPER ADMIN</Text>
+        </View>
+        <Text style={styles.ownerPlaceholderEmoji}>{tabConfig.icon}</Text>
+        <Text style={styles.ownerPlaceholderTitle}>{tabConfig.headerTitle}</Text>
+        <Text style={styles.ownerPlaceholderMeta}>
+          {activeUser?.name ? `Masuk sebagai ${activeUser.name} • ` : ''}
+          Target modul: {tabConfig.taskId}
+        </Text>
+        <Text style={styles.ownerPlaceholderSummary}>{tabConfig.summary}</Text>
+        <TouchableOpacity
+          style={styles.ownerLogoutBtn}
+          onPress={handleLogout}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.ownerLogoutBtnText}>Keluar ke Halaman Login</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Bottom tab navigator for the `super_admin` (Owner) role (`M07-superadmin-approval`).
+ */
+export function SuperAdminTabNavigator() {
+  const appContext = useApp() || {};
+  const submissions = Array.isArray(appContext.submissions) ? appContext.submissions : [];
+  const insets = useSafeAreaInsets();
+  const pendingApprovalCount = submissions.filter(
+    (s) => s.status === SUBMISSION_STATUS.VERIFIED_BY_ADMIN
+  ).length;
+  const tabBarOptions = getSharedTabBarOptions(insets, COLORS.brown);
+
+  return (
+    <SuperAdminTab.Navigator
+      screenOptions={({ route }) => ({
+        ...tabBarOptions,
+        headerStyle: {
+          backgroundColor: COLORS.brown,
+          elevation: 2,
+          shadowOpacity: 0.08,
+        },
+        headerTitleStyle: {
+          fontWeight: '800',
+          color: COLORS.white,
+          fontSize: 17,
+        },
+        headerTitleAlign: 'left',
+        headerRight: () => (
+          <View style={styles.ownerHeaderBadge}>
+            <Text style={styles.ownerHeaderBadgeText}>OWNER / SUPER ADMIN</Text>
+          </View>
+        ),
+        tabBarIcon: ({ focused }) => {
+          const tab = SUPER_ADMIN_TABS.find((t) => t.name === route.name);
+          const badge =
+            route.name === 'OwnerApproval' && pendingApprovalCount > 0
+              ? pendingApprovalCount
+              : null;
+          return renderTabIcon(tab?.icon || '👑', focused, badge);
+        },
+      })}
+    >
+      {SUPER_ADMIN_TABS.map((tab) => (
+        <SuperAdminTab.Screen
+          key={tab.name}
+          name={tab.name}
+          options={{ title: tab.title, headerTitle: tab.headerTitle }}
+        >
+          {(props) => <SuperAdminModulePlaceholder {...props} tabConfig={tab} />}
+        </SuperAdminTab.Screen>
+      ))}
+    </SuperAdminTab.Navigator>
+  );
+}
+
+function MainTabNavigator() {
+  const { cart = [] } = useApp() || {};
+  const insets = useSafeAreaInsets();
+  const totalCartCount = cart.reduce((acc, item) => acc + item.qty, 0);
+  const tabBarOptions = getSharedTabBarOptions(insets, COLORS.primary);
 
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
+        ...tabBarOptions,
         headerStyle: {
           backgroundColor: '#FFFFFF',
           elevation: 1,
@@ -50,25 +223,6 @@ function MainTabNavigator() {
           fontSize: 17,
         },
         headerTitleAlign: 'center',
-        tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.gray,
-        tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopColor: COLORS.grayBorder,
-          height: barHeight,
-          paddingBottom: bottomInset,
-          paddingTop: 8,
-          elevation: 8,
-          shadowColor: '#000',
-          shadowOpacity: 0.08,
-          shadowOffset: { width: 0, height: -2 },
-          shadowRadius: 6,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '700',
-          marginTop: 2,
-        },
         tabBarIcon: ({ focused }) => {
           let icon = '🏠';
           let badge = null;
@@ -83,16 +237,7 @@ function MainTabNavigator() {
           } else if (route.name === 'Orders') icon = '📦';
           else if (route.name === 'Profile') icon = '👤';
 
-          return (
-            <View style={styles.iconWrapper}>
-              <Text style={{ fontSize: focused ? 22 : 19 }}>{icon}</Text>
-              {badge ? (
-                <View style={styles.badgeContainer}>
-                  <Text style={styles.badgeText}>{badge}</Text>
-                </View>
-              ) : null}
-            </View>
-          );
+          return renderTabIcon(icon, focused, badge);
         },
       })}
     >
@@ -122,6 +267,44 @@ function MainTabNavigator() {
         options={{ title: 'Profil', headerTitle: 'Profil Saya' }}
       />
     </Tab.Navigator>
+  );
+}
+
+export function RoleBasedMainNavigator() {
+  const appContext = useApp();
+  const userRole = resolveUserRole(appContext);
+
+  if (userRole === ROLES.SUPER_ADMIN) {
+    return <SuperAdminTabNavigator />;
+  }
+  return <MainTabNavigator />;
+}
+
+export function SuperAdminAppGuard({ navigation }) {
+  const appContext = useApp();
+  const userRole = resolveUserRole(appContext);
+
+  if (userRole === ROLES.SUPER_ADMIN) {
+    return <SuperAdminTabNavigator />;
+  }
+
+  return (
+    <View style={styles.ownerPlaceholderContainer}>
+      <View style={styles.ownerPlaceholderCard}>
+        <Text style={styles.ownerPlaceholderEmoji}>🔒</Text>
+        <Text style={styles.ownerPlaceholderTitle}>Akses Dibatasi</Text>
+        <Text style={styles.ownerPlaceholderSummary}>
+          Halaman ini hanya dapat diakses oleh pengguna dengan role Owner / Super Admin.
+        </Text>
+        <TouchableOpacity
+          style={styles.ownerLogoutBtn}
+          onPress={() => navigation.replace('Login')}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.ownerLogoutBtnText}>Kembali ke Login</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
 
@@ -158,7 +341,12 @@ export default function AppNavigator() {
       />
       <Stack.Screen
         name="MainApp"
-        component={MainTabNavigator}
+        component={RoleBasedMainNavigator}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="SuperAdminApp"
+        component={SuperAdminAppGuard}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -218,6 +406,88 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '800',
+  },
+  ownerHeaderBadge: {
+    marginRight: 14,
+    backgroundColor: COLORS.accent,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  ownerHeaderBadgeText: {
+    color: COLORS.primaryDark,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  ownerPlaceholderContainer: {
+    flex: 1,
+    backgroundColor: COLORS.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  ownerPlaceholderCard: {
+    width: '100%',
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+  },
+  ownerRoleBadge: {
+    backgroundColor: COLORS.accent,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
+    marginBottom: 14,
+  },
+  ownerRoleBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.primaryDark,
+  },
+  ownerPlaceholderEmoji: {
+    fontSize: 48,
+    marginBottom: 12,
+  },
+  ownerPlaceholderTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.text,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  ownerPlaceholderMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.brown,
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  ownerPlaceholderSummary: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  ownerLogoutBtn: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+  },
+  ownerLogoutBtnText: {
+    color: '#DC2626',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });
 
