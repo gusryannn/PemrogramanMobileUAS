@@ -7,7 +7,7 @@ import { COLORS, resolveMenuImageSource } from '../../data/menuData';
 import { useApp, getCartItemKey } from '../../context/AppContext';
 
 export default function CartScreen({ navigation }) {
-  const { cart, updateCartQty, removeFromCart } = useApp();
+  const { cart, updateCartQty, removeFromCart, validateVoucher, activeVouchers = [] } = useApp();
   const [voucher, setVoucher] = useState('');
   const [discount, setDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
@@ -16,6 +16,25 @@ export default function CartScreen({ navigation }) {
 
   const applyVoucher = () => {
     const code = voucher.trim().toUpperCase();
+    if (typeof validateVoucher === 'function') {
+      const result = validateVoucher(code, subtotal);
+      if (result.valid) {
+        setDiscount(result.discount);
+        setAppliedVoucher(result.label);
+        Alert.alert(
+          'Voucher Digunakan',
+          `Diskon ${result.voucher.discountPercent}% berhasil diterapkan!`
+        );
+      } else {
+        const availableCodes = activeVouchers.map((v) => v.code).join(', ') || 'CENDOL10, BALI20';
+        Alert.alert(
+          'Voucher Tidak Valid',
+          `${result.error || 'Kode voucher tidak berlaku.'} Kode aktif: ${availableCodes}.`
+        );
+      }
+      return;
+    }
+
     if (code === 'CENDOL10') {
       const disc = Math.round(subtotal * 0.1);
       setDiscount(disc);

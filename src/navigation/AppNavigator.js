@@ -31,6 +31,7 @@ import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
 import AdminOrdersScreen from '../screens/admin/AdminOrdersScreen';
 import OwnerDashboardScreen from '../screens/superadmin/OwnerDashboardScreen';
 import OwnerApprovalScreen from '../screens/superadmin/OwnerApprovalScreen';
+import OwnerUsersVoucherScreen from '../screens/superadmin/OwnerUsersVoucherScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -101,6 +102,7 @@ export const SUPER_ADMIN_TABS = [
     headerTitle: 'Role & Voucher',
     icon: '🎟️',
     taskId: 'M07-superadmin-T04',
+    component: OwnerUsersVoucherScreen,
     summary:
       'Manajemen role pengguna (Customer/Admin) serta aktivasi kode voucher promo outlet.',
   },
