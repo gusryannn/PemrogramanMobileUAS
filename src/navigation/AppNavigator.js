@@ -5,7 +5,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../data/menuData';
-import { ORDER_STATUS, normalizeOrderStatus } from '../data/orderData';
+import { ROLES } from '../data/authData';
+import { ORDER_STATUS, SUBMISSION_STATUS, normalizeOrderStatus } from '../data/orderData';
 import { useApp } from '../context/AppContext';
 
 import SplashScreen from '../screens/auth/SplashScreen';
@@ -26,9 +27,14 @@ import OrderTrackScreen from '../screens/customer/OrderTrackScreen';
 import AboutScreen from '../screens/customer/AboutScreen';
 import ContactScreen from '../screens/customer/ContactScreen';
 
+import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
+import AdminOrdersScreen from '../screens/admin/AdminOrdersScreen';
+import OwnerDashboardScreen from '../screens/superadmin/OwnerDashboardScreen';
+
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 const AdminTab = createBottomTabNavigator();
+const SuperAdminTab = createBottomTabNavigator();
 
 const ADMIN_TABS = [
   {
@@ -37,6 +43,7 @@ const ADMIN_TABS = [
     headerTitle: 'Dashboard Admin',
     icon: '📊',
     taskId: 'M06-admin-T02',
+    component: AdminDashboardScreen,
     summary: 'Ringkasan metrik pesanan harian, antrean verifikasi, dan pintasan operasional.',
   },
   {
@@ -45,6 +52,7 @@ const ADMIN_TABS = [
     headerTitle: 'Verifikasi Pesanan',
     icon: '📦',
     taskId: 'M06-admin-T03',
+    component: AdminOrdersScreen,
     summary: 'Pengecekan pembayaran masuk, pembaruan status pengiriman 5 tahap, dan chat kurir.',
   },
   {
@@ -65,20 +73,51 @@ const ADMIN_TABS = [
   },
 ];
 
+export const SUPER_ADMIN_TABS = [
+  {
+    name: 'OwnerDashboard',
+    title: 'Dashboard',
+    headerTitle: 'Dashboard Owner',
+    icon: '📊',
+    taskId: 'M07-superadmin-T02',
+    component: OwnerDashboardScreen,
+    summary:
+      'Ringkasan omzet penjualan, total transaksi berhasil, rata-rata nilai pesanan, dan KPI outlet.',
+  },
+  {
+    name: 'OwnerApproval',
+    title: 'Approval',
+    headerTitle: 'Approval Final',
+    icon: '👑',
+    taskId: 'M07-superadmin-T03',
+    summary:
+      'Approval final pengajuan franchise/kemitraan, pesanan katering besar, dan refund yang telah dicek Admin.',
+  },
+  {
+    name: 'OwnerUsersVoucher',
+    title: 'User & Promo',
+    headerTitle: 'Role & Voucher',
+    icon: '🎟️',
+    taskId: 'M07-superadmin-T04',
+    summary:
+      'Manajemen role pengguna (Customer/Admin) serta aktivasi kode voucher promo outlet.',
+  },
+];
+
 /**
  * Resolves the active user's role across both M02 (`currentUser`/`role`) and
- * legacy `user.role` shapes, defaulting to `'guest'`.
+ * legacy `user.role` shapes, defaulting to `ROLES.GUEST`.
  */
 export function resolveUserRole(appContext) {
   const user = appContext?.currentUser || appContext?.user;
-  return user?.role || appContext?.role || 'guest';
+  return user?.role || appContext?.role || ROLES.GUEST;
 }
 
-function getSharedTabBarOptions(insets) {
+function getSharedTabBarOptions(insets, activeTintColor = COLORS.primary) {
   const bottomInset = insets.bottom > 0 ? insets.bottom : (Platform.OS === 'ios' ? 24 : 12);
   const barHeight = 56 + bottomInset;
   return {
-    tabBarActiveTintColor: COLORS.primary,
+    tabBarActiveTintColor: activeTintColor,
     tabBarInactiveTintColor: COLORS.gray,
     tabBarStyle: {
       backgroundColor: '#FFFFFF',
@@ -114,9 +153,15 @@ function renderTabIcon(icon, focused, badge) {
 }
 
 /**
- * Placeholder screen for Admin tabs until dedicated M06 screens (T02–T05) are added.
+ * Shared placeholder screen for Admin / Super Admin tabs whose dedicated screen is not yet built.
  */
-function AdminModulePlaceholder({ tabConfig, navigation }) {
+function RoleModulePlaceholder({
+  tabConfig,
+  navigation,
+  roleLabel,
+  badgeBg = COLORS.primaryLight,
+  metaColor = COLORS.primary,
+}) {
   const appContext = useApp() || {};
   const activeUser = appContext.currentUser || appContext.user;
 
@@ -128,24 +173,24 @@ function AdminModulePlaceholder({ tabConfig, navigation }) {
   };
 
   return (
-    <View style={styles.adminPlaceholderContainer}>
-      <View style={styles.adminPlaceholderCard}>
-        <View style={styles.adminRoleBadge}>
-          <Text style={styles.adminRoleBadgeText}>ADMIN OPERASIONAL</Text>
+    <View style={styles.rolePlaceholderContainer}>
+      <View style={styles.rolePlaceholderCard}>
+        <View style={[styles.roleBadge, { backgroundColor: badgeBg }]}>
+          <Text style={styles.roleBadgeText}>{roleLabel}</Text>
         </View>
-        <Text style={styles.adminPlaceholderEmoji}>{tabConfig.icon}</Text>
-        <Text style={styles.adminPlaceholderTitle}>{tabConfig.headerTitle}</Text>
-        <Text style={styles.adminPlaceholderMeta}>
+        <Text style={styles.rolePlaceholderEmoji}>{tabConfig.icon}</Text>
+        <Text style={styles.rolePlaceholderTitle}>{tabConfig.headerTitle}</Text>
+        <Text style={[styles.rolePlaceholderMeta, { color: metaColor }]}>
           {activeUser?.name ? `Masuk sebagai ${activeUser.name} • ` : ''}
           Target modul: {tabConfig.taskId}
         </Text>
-        <Text style={styles.adminPlaceholderSummary}>{tabConfig.summary}</Text>
+        <Text style={styles.rolePlaceholderSummary}>{tabConfig.summary}</Text>
         <TouchableOpacity
-          style={styles.adminLogoutBtn}
+          style={styles.roleLogoutBtn}
           onPress={handleLogout}
           activeOpacity={0.85}
         >
-          <Text style={styles.adminLogoutBtnText}>Keluar ke Halaman Login</Text>
+          <Text style={styles.roleLogoutBtnText}>Keluar ke Halaman Login</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -162,7 +207,7 @@ export function AdminTabNavigator() {
   const pendingOrdersCount = orders.filter(
     (order) => normalizeOrderStatus(order.status) === ORDER_STATUS.PENDING
   ).length;
-  const tabBarOptions = getSharedTabBarOptions(insets);
+  const tabBarOptions = getSharedTabBarOptions(insets, COLORS.primary);
 
   return (
     <AdminTab.Navigator
@@ -194,16 +239,103 @@ export function AdminTabNavigator() {
         },
       })}
     >
-      {ADMIN_TABS.map((tab) => (
-        <AdminTab.Screen
-          key={tab.name}
-          name={tab.name}
-          options={{ title: tab.title, headerTitle: tab.headerTitle }}
-        >
-          {(props) => <AdminModulePlaceholder {...props} tabConfig={tab} />}
-        </AdminTab.Screen>
-      ))}
+      {ADMIN_TABS.map((tab) =>
+        tab.component ? (
+          <AdminTab.Screen
+            key={tab.name}
+            name={tab.name}
+            component={tab.component}
+            options={{ title: tab.title, headerTitle: tab.headerTitle }}
+          />
+        ) : (
+          <AdminTab.Screen
+            key={tab.name}
+            name={tab.name}
+            options={{ title: tab.title, headerTitle: tab.headerTitle }}
+          >
+            {(props) => (
+              <RoleModulePlaceholder
+                {...props}
+                tabConfig={tab}
+                roleLabel="ADMIN OPERASIONAL"
+              />
+            )}
+          </AdminTab.Screen>
+        )
+      )}
     </AdminTab.Navigator>
+  );
+}
+
+/**
+ * Bottom tab navigator for the `super_admin` (Owner) role (`M07-superadmin-approval`).
+ */
+export function SuperAdminTabNavigator() {
+  const appContext = useApp() || {};
+  const submissions = Array.isArray(appContext.submissions) ? appContext.submissions : [];
+  const insets = useSafeAreaInsets();
+  const pendingApprovalCount = submissions.filter(
+    (s) => s.status === SUBMISSION_STATUS.VERIFIED_BY_ADMIN
+  ).length;
+  const tabBarOptions = getSharedTabBarOptions(insets, COLORS.brown);
+
+  return (
+    <SuperAdminTab.Navigator
+      screenOptions={({ route }) => ({
+        ...tabBarOptions,
+        headerStyle: {
+          backgroundColor: COLORS.brown,
+          elevation: 2,
+          shadowOpacity: 0.08,
+        },
+        headerTitleStyle: {
+          fontWeight: '800',
+          color: COLORS.white,
+          fontSize: 17,
+        },
+        headerTitleAlign: 'left',
+        headerRight: () => (
+          <View style={styles.ownerHeaderBadge}>
+            <Text style={styles.ownerHeaderBadgeText}>OWNER / SUPER ADMIN</Text>
+          </View>
+        ),
+        tabBarIcon: ({ focused }) => {
+          const tab = SUPER_ADMIN_TABS.find((t) => t.name === route.name);
+          const badge =
+            route.name === 'OwnerApproval' && pendingApprovalCount > 0
+              ? pendingApprovalCount
+              : null;
+          return renderTabIcon(tab?.icon || '👑', focused, badge);
+        },
+      })}
+    >
+      {SUPER_ADMIN_TABS.map((tab) =>
+        tab.component ? (
+          <SuperAdminTab.Screen
+            key={tab.name}
+            name={tab.name}
+            component={tab.component}
+            options={{ title: tab.title, headerTitle: tab.headerTitle }}
+          />
+        ) : (
+          <SuperAdminTab.Screen
+            key={tab.name}
+            name={tab.name}
+            options={{ title: tab.title, headerTitle: tab.headerTitle }}
+          >
+            {(props) => (
+              <RoleModulePlaceholder
+                {...props}
+                tabConfig={tab}
+                roleLabel="OWNER / SUPER ADMIN"
+                badgeBg={COLORS.accent}
+                metaColor={COLORS.brown}
+              />
+            )}
+          </SuperAdminTab.Screen>
+        )
+      )}
+    </SuperAdminTab.Navigator>
   );
 }
 
@@ -211,7 +343,7 @@ function MainTabNavigator() {
   const { cart = [] } = useApp() || {};
   const insets = useSafeAreaInsets();
   const totalCartCount = cart.reduce((acc, item) => acc + item.qty, 0);
-  const tabBarOptions = getSharedTabBarOptions(insets);
+  const tabBarOptions = getSharedTabBarOptions(insets, COLORS.primary);
 
   return (
     <Tab.Navigator
@@ -275,41 +407,67 @@ function MainTabNavigator() {
   );
 }
 
-function RoleBasedMainNavigator() {
+export function RoleBasedMainNavigator() {
   const appContext = useApp();
   const userRole = resolveUserRole(appContext);
 
-  if (userRole === 'admin') {
+  if (userRole === ROLES.SUPER_ADMIN) {
+    return <SuperAdminTabNavigator />;
+  }
+  if (userRole === ROLES.ADMIN) {
     return <AdminTabNavigator />;
   }
   return <MainTabNavigator />;
 }
 
-function AdminAppGuard({ navigation }) {
+function RoleAccessDenied({ message, navigation }) {
+  return (
+    <View style={styles.rolePlaceholderContainer}>
+      <View style={styles.rolePlaceholderCard}>
+        <Text style={styles.rolePlaceholderEmoji}>🔒</Text>
+        <Text style={styles.rolePlaceholderTitle}>Akses Dibatasi</Text>
+        <Text style={styles.rolePlaceholderSummary}>{message}</Text>
+        <TouchableOpacity
+          style={styles.roleLogoutBtn}
+          onPress={() => navigation.replace('Login')}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.roleLogoutBtnText}>Kembali ke Login</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+export function AdminAppGuard({ navigation }) {
   const appContext = useApp();
   const userRole = resolveUserRole(appContext);
 
-  if (userRole === 'admin' || userRole === 'super_admin') {
+  if (userRole === ROLES.ADMIN || userRole === ROLES.SUPER_ADMIN) {
     return <AdminTabNavigator />;
   }
 
   return (
-    <View style={styles.adminPlaceholderContainer}>
-      <View style={styles.adminPlaceholderCard}>
-        <Text style={styles.adminPlaceholderEmoji}>🔒</Text>
-        <Text style={styles.adminPlaceholderTitle}>Akses Dibatasi</Text>
-        <Text style={styles.adminPlaceholderSummary}>
-          Halaman ini hanya dapat diakses oleh pengguna dengan role Admin Operasional.
-        </Text>
-        <TouchableOpacity
-          style={styles.adminLogoutBtn}
-          onPress={() => navigation.replace('Login')}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.adminLogoutBtnText}>Kembali ke Login</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    <RoleAccessDenied
+      navigation={navigation}
+      message="Halaman ini hanya dapat diakses oleh pengguna dengan role Admin Operasional."
+    />
+  );
+}
+
+export function SuperAdminAppGuard({ navigation }) {
+  const appContext = useApp();
+  const userRole = resolveUserRole(appContext);
+
+  if (userRole === ROLES.SUPER_ADMIN) {
+    return <SuperAdminTabNavigator />;
+  }
+
+  return (
+    <RoleAccessDenied
+      navigation={navigation}
+      message="Halaman ini hanya dapat diakses oleh pengguna dengan role Owner / Super Admin."
+    />
   );
 }
 
@@ -352,6 +510,11 @@ export default function AppNavigator() {
       <Stack.Screen
         name="AdminApp"
         component={AdminAppGuard}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="SuperAdminApp"
+        component={SuperAdminAppGuard}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -425,14 +588,27 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.5,
   },
-  adminPlaceholderContainer: {
+  ownerHeaderBadge: {
+    marginRight: 14,
+    backgroundColor: COLORS.accent,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  ownerHeaderBadgeText: {
+    color: COLORS.primaryDark,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  rolePlaceholderContainer: {
     flex: 1,
     backgroundColor: COLORS.cream,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
-  adminPlaceholderCard: {
+  rolePlaceholderCard: {
     width: '100%',
     backgroundColor: COLORS.white,
     borderRadius: 20,
@@ -444,44 +620,42 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,
   },
-  adminRoleBadge: {
-    backgroundColor: COLORS.primaryLight,
+  roleBadge: {
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 12,
     marginBottom: 14,
   },
-  adminRoleBadgeText: {
+  roleBadgeText: {
     fontSize: 11,
     fontWeight: '800',
     color: COLORS.primaryDark,
   },
-  adminPlaceholderEmoji: {
+  rolePlaceholderEmoji: {
     fontSize: 48,
     marginBottom: 12,
   },
-  adminPlaceholderTitle: {
+  rolePlaceholderTitle: {
     fontSize: 20,
     fontWeight: '800',
     color: COLORS.text,
     marginBottom: 6,
     textAlign: 'center',
   },
-  adminPlaceholderMeta: {
+  rolePlaceholderMeta: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.primary,
     marginBottom: 10,
     textAlign: 'center',
   },
-  adminPlaceholderSummary: {
+  rolePlaceholderSummary: {
     fontSize: 14,
     color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 20,
   },
-  adminLogoutBtn: {
+  roleLogoutBtn: {
     backgroundColor: '#FEE2E2',
     borderWidth: 1,
     borderColor: '#FCA5A5',
@@ -489,10 +663,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 20,
   },
-  adminLogoutBtnText: {
+  roleLogoutBtnText: {
     color: '#DC2626',
     fontWeight: '700',
     fontSize: 14,
   },
 });
-
