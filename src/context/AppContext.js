@@ -1,5 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { MENU_DATA, isMenuItemAvailable } from '../data/menuData';
+import { MENU_DATA, REVIEWS, isMenuItemAvailable } from '../data/menuData';
 import {
   ROLES,
   GUEST_USER,
@@ -179,6 +179,7 @@ export const AppProvider = ({ children }) => {
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
   const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
+  const [reviews, setReviews] = useState(REVIEWS);
 
   const [cart, setCart] = useState([
     {
@@ -725,6 +726,33 @@ export const AppProvider = ({ children }) => {
 
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
+  const addReview = ({ rating, comment }) => {
+    if (isGuest) {
+      return { ok: false, error: 'Silakan login terlebih dahulu untuk memberikan ulasan.' };
+    }
+    const hasPurchased = orders.some((o) =>
+      o.customerId ? o.customerId === currentUser?.id : currentUser?.id === 'usr-customer-1'
+    );
+    if (!hasPurchased) {
+      return { ok: false, error: 'Anda harus berbelanja minimal 1 kali sebelum memberikan rating & ulasan.' };
+    }
+    const numericRating = Math.min(5, Math.max(1, Number(rating || 5)));
+    const trimmedComment = (comment || '').trim();
+    if (!trimmedComment) {
+      return { ok: false, error: 'Komentar ulasan wajib diisi.' };
+    }
+    const newReview = {
+      id: Date.now(),
+      customerId: currentUser?.id || '',
+      name: currentUser?.name || 'Pelanggan',
+      rating: numericRating,
+      comment: trimmedComment,
+      date: 'Baru saja',
+    };
+    setReviews((prev) => [newReview, ...prev]);
+    return { ok: true, review: newReview };
+  };
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -817,6 +845,8 @@ export const AppProvider = ({ children }) => {
         markNotificationsRead,
         submissions,
         createSubmission,
+        reviews,
+        addReview,
         createOrderRefundSubmission,
         verifySubmissionByAdmin,
         approveSubmissionByOwner,
