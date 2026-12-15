@@ -29,6 +29,7 @@ import ContactScreen from '../screens/customer/ContactScreen';
 
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
 import AdminOrdersScreen from '../screens/admin/AdminOrdersScreen';
+import AdminSubmissionsScreen from '../screens/admin/AdminSubmissionsScreen';
 import OwnerDashboardScreen from '../screens/superadmin/OwnerDashboardScreen';
 
 const Stack = createNativeStackNavigator();
@@ -61,6 +62,7 @@ const ADMIN_TABS = [
     headerTitle: 'Cek Pengajuan',
     icon: '🛡️',
     taskId: 'M06-admin-T04',
+    component: AdminSubmissionsScreen,
     summary: 'Pemeriksaan awal pengajuan katering, kemitraan/franchise, dan permintaan refund.',
   },
   {
