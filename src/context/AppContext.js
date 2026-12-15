@@ -1,26 +1,91 @@
-import React, { createContext, useState, useContext } from 'react';
-import { MENU_DATA } from '../data/menuData';
+import React, { createContext, useState, useContext, useEffect } from 'react';
+import { MENU_DATA, isMenuItemAvailable } from '../data/menuData';
 import {
   ROLES,
   GUEST_USER,
   INITIAL_USERS,
   sanitizeUser,
   canAccessRolePermission,
+  validateRegistrationForm,
 } from '../data/authData';
 import {
   INITIAL_CHATS,
+  SUBMISSION_STATUS,
   normalizeOrderStatus,
   getOrderStatusMeta,
   buildNotificationsFromOrders,
 } from '../data/orderData';
+import { readStoredJson, writeStoredJson, STORAGE_KEYS } from '../utils/storage';
 
 const AppContext = createContext();
 
+/**
+ * Builds a collision-free uniqueness key for a cart line item from product ID,
+ * selected topping, and order note so distinct customizations never merge.
+ */
+export const buildCartItemKey = (productId, selectedTopping = '', note = '') => {
+  const normalizedTopping = String(selectedTopping ?? '').trim();
+  const normalizedNote = String(note ?? '').trim();
+  return JSON.stringify([productId ?? '', normalizedTopping, normalizedNote]);
+};
+
+/**
+ * Returns the uniqueness key for an existing cart item, falling back to
+ * computing it if the item predates `cartKey`.
+ */
+export const getCartItemKey = (item) => {
+  if (!item) return '';
+  return item.cartKey || buildCartItemKey(item.id, item.selectedTopping, item.note);
+};
+
+const isTargetCartItem = (item, keyOrId, selectedTopping, note, hasExactKeyMatch) => {
+  if (selectedTopping !== undefined || note !== undefined) {
+    return getCartItemKey(item) === buildCartItemKey(keyOrId, selectedTopping ?? '', note ?? '');
+  }
+  if (hasExactKeyMatch) {
+    return getCartItemKey(item) === keyOrId;
+  }
+  return item.id === keyOrId;
+};
+
+const buildInitialMenuItems = () =>
+  MENU_DATA.map((item) => ({
+    ...item,
+    available: isMenuItemAvailable(item),
+  }));
+
+const hydrateMenuItems = (savedMenuItems) => {
+  if (!Array.isArray(savedMenuItems) || savedMenuItems.length === 0) {
+    return buildInitialMenuItems();
+  }
+  const savedById = new Map(savedMenuItems.map((item) => [item.id, item]));
+  const baseIds = new Set(MENU_DATA.map((item) => item.id));
+  const mergedBase = MENU_DATA.map((baseItem) => {
+    const saved = savedById.get(baseItem.id);
+    if (!saved) {
+      return { ...baseItem, available: isMenuItemAvailable(baseItem) };
+    }
+    return {
+      ...baseItem,
+      ...saved,
+      image: baseItem.image || saved.image || '',
+      available: isMenuItemAvailable(saved),
+    };
+  });
+  const extraItems = savedMenuItems
+    .filter((item) => !baseIds.has(item.id))
+    .map((item) => ({ ...item, available: isMenuItemAvailable(item) }));
+  return [...mergedBase, ...extraItems];
+};
+
 export const AppProvider = ({ children }) => {
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [menuItems, setMenuItems] = useState(buildInitialMenuItems);
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
+  const [submissions, setSubmissions] = useState([]);
 
   const [cart, setCart] = useState([
     {
@@ -28,12 +93,14 @@ export const AppProvider = ({ children }) => {
       qty: 2,
       note: 'Sedikit es',
       selectedTopping: 'Ketan Hitam',
+      cartKey: buildCartItemKey(MENU_DATA[0].id, 'Ketan Hitam', 'Sedikit es'),
     },
     {
       ...MENU_DATA[1],
       qty: 1,
       note: 'Gula dipisah',
       selectedTopping: 'Nangka Segar',
+      cartKey: buildCartItemKey(MENU_DATA[1].id, 'Nangka Segar', 'Gula dipisah'),
     },
   ]);
 
@@ -77,35 +144,97 @@ export const AppProvider = ({ children }) => {
     },
   ]);
 
-  const addToCart = (product, qty = 1, note = '', selectedTopping = '') => {
-    setCart((prevCart) => {
-      const existingIndex = prevCart.findIndex((item) => item.id === product.id);
-      if (existingIndex > -1) {
-        const updated = [...prevCart];
-        updated[existingIndex].qty += qty;
-        return updated;
-      } else {
-        return [...prevCart, { ...product, qty, note, selectedTopping }];
-      }
-    });
+  const toggleMenuAvailability = (menuId) => {
+    setMenuItems((prev) =>
+      prev.map((item) =>
+        item.id === menuId ? { ...item, available: !isMenuItemAvailable(item) } : item
+      )
+    );
   };
 
-  const updateCartQty = (id, delta) => {
-    setCart((prevCart) =>
-      prevCart
+  const setMenuAvailability = (menuId, available) => {
+    setMenuItems((prev) =>
+      prev.map((item) => (item.id === menuId ? { ...item, available: Boolean(available) } : item))
+    );
+  };
+
+  const updateMenuItem = (menuId, updates) => {
+    setMenuItems((prev) =>
+      prev.map((item) => (item.id === menuId ? { ...item, ...updates } : item))
+    );
+  };
+
+  const addToCart = (product, qty = 1, note = '', selectedTopping = '') => {
+    if (!product) {
+      return { ok: false, error: 'Menu tidak ditemukan.' };
+    }
+    if (qty <= 0) {
+      return { ok: false, error: 'Jumlah pesanan minimal 1.' };
+    }
+    const liveItem = menuItems.find((item) => item.id === product.id);
+    if (!isMenuItemAvailable(liveItem || product) || !isMenuItemAvailable(product)) {
+      return { ok: false, error: 'Menu sedang habis dan tidak dapat dipesan.' };
+    }
+    const normalizedNote = String(note ?? '').trim();
+    const normalizedTopping = String(selectedTopping ?? '').trim();
+    const cartKey = buildCartItemKey(product.id, normalizedTopping, normalizedNote);
+    setCart((prevCart) => {
+      const existingIndex = prevCart.findIndex(
+        (item) => getCartItemKey(item) === cartKey
+      );
+      if (existingIndex > -1) {
+        const updated = [...prevCart];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          qty: updated[existingIndex].qty + qty,
+          cartKey,
+        };
+        return updated;
+      }
+      return [
+        ...prevCart,
+        {
+          ...product,
+          qty,
+          note: normalizedNote,
+          selectedTopping: normalizedTopping,
+          cartKey,
+        },
+      ];
+    });
+    return { ok: true };
+  };
+
+  const updateCartQty = (keyOrId, delta, selectedTopping, note) => {
+    setCart((prevCart) => {
+      const hasExactKeyMatch =
+        selectedTopping === undefined &&
+        note === undefined &&
+        prevCart.some((item) => getCartItemKey(item) === keyOrId);
+
+      return prevCart
         .map((item) => {
-          if (item.id === id) {
+          if (isTargetCartItem(item, keyOrId, selectedTopping, note, hasExactKeyMatch)) {
             const newQty = item.qty + delta;
             return newQty > 0 ? { ...item, qty: newQty } : null;
           }
           return item;
         })
-        .filter(Boolean)
-    );
+        .filter(Boolean);
+    });
   };
 
-  const removeFromCart = (id) => {
-    setCart((prevCart) => prevCart.filter((item) => item.id !== id));
+  const removeFromCart = (keyOrId, selectedTopping, note) => {
+    setCart((prevCart) => {
+      const hasExactKeyMatch =
+        selectedTopping === undefined &&
+        note === undefined &&
+        prevCart.some((item) => getCartItemKey(item) === keyOrId);
+
+      return prevCart.filter(
+        (item) => !isTargetCartItem(item, keyOrId, selectedTopping, note, hasExactKeyMatch)
+      );
+    });
   };
 
   const clearCart = () => {
@@ -202,6 +331,70 @@ export const AppProvider = ({ children }) => {
     setLastNotifReadAt(latestMs);
   };
 
+  const createOrderRefundSubmission = ({ invoiceNumber, reason }) => {
+    const trimmedReason = (reason || '').trim();
+    if (!invoiceNumber || trimmedReason.length < 5) {
+      return { ok: false, error: 'Alasan pembatalan/refund minimal 5 karakter.' };
+    }
+    const existing = submissions.find(
+      (s) => s.type === 'REFUND_CANCEL' && s.invoiceNumber === invoiceNumber
+    );
+    if (existing) {
+      return { ok: false, error: 'Pengajuan pembatalan/refund untuk invoice ini sudah ada.' };
+    }
+    const targetOrder = orders.find((o) => o.id === invoiceNumber);
+    const nowIso = new Date().toISOString();
+    const record = {
+      id: `SUB-${Date.now()}`,
+      type: 'REFUND_CANCEL',
+      invoiceNumber,
+      customerId: currentUser?.id || null,
+      customerName: currentUser?.name || targetOrder?.customerName || 'Pelanggan',
+      customerPhone: currentUser?.phone || targetOrder?.customerPhone || '',
+      amount: targetOrder?.total || 0,
+      reason: trimmedReason,
+      status: SUBMISSION_STATUS.PENDING_ADMIN_CHECK,
+      adminNotes: '',
+      ownerNotes: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    setSubmissions((prev) => [record, ...prev]);
+    appendChatEntry(invoiceNumber, {
+      id: `msg-sys-${Date.now()}`,
+      senderType: 'system',
+      senderName: 'Sistem',
+      message: 'Pengajuan pembatalan/refund dikirim ke antrean pengecekan Admin.',
+      imageUri: null,
+      createdAt: nowIso,
+    });
+    return { ok: true, submission: record };
+  };
+
+  const verifySubmissionByAdmin = (submissionId, { approved = true, adminNotes = '' } = {}) => {
+    const nextStatus = approved
+      ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
+      : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === submissionId
+          ? { ...s, status: nextStatus, adminNotes, updatedAt: new Date().toISOString() }
+          : s
+      )
+    );
+  };
+
+  const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
+    const nextStatus = approved ? SUBMISSION_STATUS.APPROVED : SUBMISSION_STATUS.REJECTED;
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === submissionId
+          ? { ...s, status: nextStatus, ownerNotes, updatedAt: new Date().toISOString() }
+          : s
+      )
+    );
+  };
+
   const role = currentUser?.role || ROLES.GUEST;
   const isGuest = role === ROLES.GUEST;
 
@@ -240,25 +433,29 @@ export const AppProvider = ({ children }) => {
     return applyAuthenticatedUser(matched);
   };
 
-  const registerCustomer = ({ name, email, phone, password }) => {
-    const normalizedEmail = (email || '').trim().toLowerCase();
-    if (!name?.trim() || !normalizedEmail || !phone?.trim() || !password) {
-      return { ok: false, error: 'Semua field wajib diisi.' };
+  const registerCustomer = ({ name, email, phone, password, confirmPass, autoLogin = true }) => {
+    const check = validateRegistrationForm({ name, email, phone, password, confirmPass });
+    if (!check.valid) {
+      return { ok: false, error: check.error };
     }
-    const exists = users.some((u) => u.email.toLowerCase() === normalizedEmail);
+    const { values } = check;
+    const exists = users.some((u) => u.email.toLowerCase() === values.email);
     if (exists) {
-      return { ok: false, error: 'Email sudah terdaftar.' };
+      return { ok: false, error: 'Email sudah terdaftar. Silakan login.' };
     }
     const newUser = {
       id: `usr-customer-${Date.now()}`,
-      name: name.trim(),
-      email: normalizedEmail,
-      phone: phone.trim(),
-      password,
+      name: values.name,
+      email: values.email,
+      phone: values.phone,
+      password: values.password,
       role: ROLES.CUSTOMER,
       badge: 'Pelanggan Baru',
     };
     setUsers((prev) => [...prev, newUser]);
+    if (autoLogin) {
+      return applyAuthenticatedUser(newUser);
+    }
     return { ok: true, user: sanitizeUser(newUser) };
   };
 
@@ -268,9 +465,57 @@ export const AppProvider = ({ children }) => {
 
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const saved = await readStoredJson(STORAGE_KEYS.APP_STATE, null);
+      if (active && saved) {
+        if (Array.isArray(saved.menuItems) && saved.menuItems.length > 0) {
+          setMenuItems(hydrateMenuItems(saved.menuItems));
+        }
+        if (Array.isArray(saved.users) && saved.users.length > 0) setUsers(saved.users);
+        if (saved.currentUser) setCurrentUser(saved.currentUser);
+        if (Array.isArray(saved.cart)) setCart(saved.cart);
+        if (Array.isArray(saved.orders)) setOrders(saved.orders);
+        if (saved.chatMessagesByOrder) setChatMessagesByOrder(saved.chatMessagesByOrder);
+        if (Array.isArray(saved.submissions)) setSubmissions(saved.submissions);
+        if (typeof saved.lastNotifReadAt === 'number') setLastNotifReadAt(saved.lastNotifReadAt);
+      }
+      if (active) setIsHydrated(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    writeStoredJson(STORAGE_KEYS.APP_STATE, {
+      menuItems,
+      users,
+      currentUser,
+      cart,
+      orders,
+      chatMessagesByOrder,
+      submissions,
+      lastNotifReadAt,
+    });
+  }, [
+    isHydrated,
+    menuItems,
+    users,
+    currentUser,
+    cart,
+    orders,
+    chatMessagesByOrder,
+    submissions,
+    lastNotifReadAt,
+  ]);
+
   return (
     <AppContext.Provider
       value={{
+        isHydrated,
         currentUser,
         role,
         isGuest,
@@ -281,6 +526,10 @@ export const AppProvider = ({ children }) => {
         registerCustomer,
         logout,
         hasPermission,
+        menuItems,
+        toggleMenuAvailability,
+        setMenuAvailability,
+        updateMenuItem,
         cart,
         addToCart,
         updateCartQty,
@@ -296,6 +545,10 @@ export const AppProvider = ({ children }) => {
         notifications,
         unreadNotifCount,
         markNotificationsRead,
+        submissions,
+        createOrderRefundSubmission,
+        verifySubmissionByAdmin,
+        approveSubmissionByOwner,
       }}
     >
       {children}
