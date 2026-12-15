@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   Image, StatusBar, FlatList,
 } from 'react-native';
-import { COLORS, MENU_DATA, REVIEWS, isMenuItemAvailable } from '../../data/menuData';
+import { COLORS, MENU_DATA, REVIEWS, isMenuItemAvailable, resolveMenuImageSource } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../../components';
 
@@ -90,6 +90,7 @@ export default function HomeScreen({ navigation }) {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 4 }}>
           {featuredMenu.map((item) => {
+            const imageSource = resolveMenuImageSource(item.image, item.id);
             const available = isMenuItemAvailable(item);
             return (
               <TouchableOpacity
@@ -98,12 +99,17 @@ export default function HomeScreen({ navigation }) {
                 onPress={() => navigation.navigate('ProductDetail', { item })}
                 activeOpacity={0.9}
               >
-                {item.image ? (
+                {imageSource ? (
                   <Image
-                    source={{ uri: item.image }}
+                    source={imageSource}
                     style={[styles.menuCardImage, !available && styles.menuCardImageUnavailable]}
+                    resizeMode="cover"
                   />
-                ) : null}
+                ) : (
+                  <View style={[styles.menuCardImage, styles.placeholderImage]}>
+                    <Text style={styles.placeholderEmoji}>🍵</Text>
+                  </View>
+                )}
                 <View style={styles.menuCardBody}>
                   {!available && (
                     <StatusBadge label="Habis" variant="danger" style={styles.outOfStockBadge} />

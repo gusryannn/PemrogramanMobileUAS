@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, Image, StatusBar,
 } from 'react-native';
-import { COLORS, MENU_DATA, isMenuItemAvailable } from '../../data/menuData';
+import { COLORS, MENU_DATA, isMenuItemAvailable, resolveMenuImageSource } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../../components';
 
@@ -76,6 +76,7 @@ export default function MenuScreen({ navigation }) {
         ) : (
           <View style={styles.cardGrid}>
             {filtered.map((item) => {
+              const imageSource = resolveMenuImageSource(item.image, item.id);
               const available = isMenuItemAvailable(item);
               return (
                 <TouchableOpacity
@@ -84,12 +85,17 @@ export default function MenuScreen({ navigation }) {
                   onPress={() => navigation.navigate('ProductDetail', { item })}
                   activeOpacity={0.9}
                 >
-                  {item.image ? (
+                  {imageSource ? (
                     <Image
-                      source={{ uri: item.image }}
+                      source={imageSource}
                       style={[styles.cardImage, !available && styles.cardImageUnavailable]}
+                      resizeMode="cover"
                     />
-                  ) : null}
+                  ) : (
+                    <View style={[styles.cardImage, styles.placeholderImage]}>
+                      <Text style={styles.placeholderEmoji}>🍵</Text>
+                    </View>
+                  )}
                   <View style={styles.cardBody}>
                     {(item.popular || !available) && (
                       <View style={styles.cardBadges}>
