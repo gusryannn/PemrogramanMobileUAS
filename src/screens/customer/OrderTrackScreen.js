@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import * as ImagePicker from 'expo-image-picker';
 import {
   View, Text, ScrollView, StyleSheet, Image,
   TouchableOpacity, TextInput, Modal, StatusBar, Alert,
@@ -51,7 +52,7 @@ export default function OrderTrackScreen({ route }) {
 
   const [chatVisible, setChatVisible] = useState(false);
   const [inputText, setInputText] = useState('');
-  const [attachDemoPhoto, setAttachDemoPhoto] = useState(false);
+  const [selectedImageUri, setSelectedImageUri] = useState(null);
   const [refundVisible, setRefundVisible] = useState(false);
   const [refundReason, setRefundReason] = useState('');
 
@@ -69,17 +70,32 @@ export default function OrderTrackScreen({ route }) {
     Alert.alert('Pengajuan Terkirim', 'Permintaan pembatalan/refund telah dikirim ke antrean Admin.');
   };
 
+  const handlePickGalleryPhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Izin Ditolak', 'Izinkan akses galeri untuk mengirim foto di chat.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+    });
+    if (!result.canceled && result.assets?.[0]?.uri) {
+      setSelectedImageUri(result.assets[0].uri);
+    }
+  };
+
   const handleSendMessage = () => {
     const res = sendChatMessage(liveOrder.id, {
       message: inputText,
-      imageUri: attachDemoPhoto ? 'demo-proof' : null,
+      imageUri: selectedImageUri || null,
     });
     if (!res.ok) {
       Alert.alert('Pesan Kosong', res.error);
       return;
     }
     setInputText('');
-    setAttachDemoPhoto(false);
+    setSelectedImageUri(null);
   };
 
   return (
@@ -313,10 +329,10 @@ export default function OrderTrackScreen({ route }) {
             )}
           </ScrollView>
 
-          {attachDemoPhoto && (
+          {selectedImageUri && (
             <View style={styles.attachPreview}>
-              <Text style={styles.attachText}>📷 Foto siap dikirim</Text>
-              <TouchableOpacity onPress={() => setAttachDemoPhoto(false)}>
+              <Text style={styles.attachText}>📷 Foto dari galeri siap dikirim</Text>
+              <TouchableOpacity onPress={() => setSelectedImageUri(null)}>
                 <Text style={styles.attachClear}>Hapus</Text>
               </TouchableOpacity>
             </View>
@@ -324,8 +340,8 @@ export default function OrderTrackScreen({ route }) {
 
           <View style={styles.inputBar}>
             <TouchableOpacity
-              style={[styles.imgBtn, attachDemoPhoto && styles.imgBtnActive]}
-              onPress={() => setAttachDemoPhoto((v) => !v)}
+              style={[styles.imgBtn, selectedImageUri && styles.imgBtnActive]}
+              onPress={handlePickGalleryPhoto}
             >
               <Text style={styles.imgBtnText}>📷</Text>
             </TouchableOpacity>

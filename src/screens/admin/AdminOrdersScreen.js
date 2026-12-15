@@ -9,6 +9,7 @@ import {
   Modal,
   StatusBar,
   Alert,
+  Image,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
 import {
@@ -369,6 +370,13 @@ export default function AdminOrdersScreen() {
                     >
                       {msg.senderName}
                     </Text>
+                    {msg.imageUri ? (
+                      <Image
+                        source={{ uri: msg.imageUri }}
+                        style={{ width: 180, height: 130, borderRadius: 10, marginTop: 6, marginBottom: 4 }}
+                        resizeMode="cover"
+                      />
+                    ) : null}
                     <Text
                       style={[
                         styles.chatText,

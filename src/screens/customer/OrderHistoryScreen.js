@@ -8,7 +8,7 @@ import { ORDER_STATUS, getOrderStatusMeta } from '../../data/orderData';
 import { useApp } from '../../context/AppContext';
 
 export default function OrderHistoryScreen({ navigation }) {
-  const { isGuest, orders, findOrderByInvoice, unreadNotifCount, markNotificationsRead } = useApp();
+  const { isGuest, orders, currentUser, findOrderByInvoice, unreadNotifCount, markNotificationsRead } = useApp();
   const [filter, setFilter] = useState('Semua');
   const [searchInv, setSearchInv] = useState('');
   const [manualInvoice, setManualInvoice] = useState('');
@@ -50,7 +50,12 @@ export default function OrderHistoryScreen({ navigation }) {
     navigation.navigate('OrderTrack', { order: found });
   };
 
-  const filteredOrders = orders.filter((o) => {
+  const myOrders = orders.filter((o) => {
+    if (o.customerId) return o.customerId === currentUser?.id;
+    return currentUser?.id === 'usr-customer-1';
+  });
+
+  const filteredOrders = myOrders.filter((o) => {
     const matchSearch = o.id.toLowerCase().includes(searchInv.toLowerCase());
     const canonical = getOrderStatusMeta(o.status).canonical;
     if (filter === 'Berlangsung') return matchSearch && canonical !== ORDER_STATUS.SELESAI;

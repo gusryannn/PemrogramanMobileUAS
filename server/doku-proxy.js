@@ -16,31 +16,33 @@ function loadEnvFile() {
     const val = trimmed.slice(eqIndex + 1).trim();
     if (!process.env[key]) {
       process.env[key] = val;
-    }
+    }y
   }
 }
 
 loadEnvFile();
 
 const PORT = Number(process.env.PORT || 3001);
-const DOKU_CLIENT_ID = process.env.DOKU_CLIENT_ID || '';
-const DOKU_SECRET_KEY = process.env.DOKU_SECRET_KEY || '';
+const DOKU_CLIENT_ID = process.env.DOKU_CLIENT_ID || 'BRN-0215-1781351972716';
+const DOKU_SECRET_KEY = process.env.DOKU_SECRET_KEY || 'SK-dSLdM07r3oOF2p3w6wLy';
 const DOKU_BASE_URL = process.env.DOKU_BASE_URL || 'https://api-sandbox.doku.com';
 const REQUEST_TARGET = '/checkout/v1/payment';
 
-function buildDokuSignature({ clientId, secretKey, requestId, timestamp, bodyString }) {
-  const digest = crypto.createHash('sha256').update(bodyString, 'utf8').digest('base64');
-  const componentSignature = [
+function buildDokuSignature({ clientId, secretKey, requestId, timestamp, requestTarget, bodyString = null }) {
+  const lines = [
     `Client-Id:${clientId}`,
     `Request-Id:${requestId}`,
     `Request-Timestamp:${timestamp}`,
-    `Request-Target:${REQUEST_TARGET}`,
-    `Digest:${digest}`,
-  ].join('\n');
+    `Request-Target:${requestTarget}`,
+  ];
+  if (bodyString !== null) {
+    const digest = crypto.createHash('sha256').update(bodyString, 'utf8').digest('base64');
+    lines.push(`Digest:${digest}`);
+  }
+  const componentSignature = lines.join('\n');
 
   const hmac = crypto.createHmac('sha256', secretKey).update(componentSignature).digest('base64');
   return {
-    digest,
     signature: `HMACSHA256=${hmac}`,
   };
 }
@@ -89,13 +91,6 @@ const server = http.createServer(async (req, res) => {
             invoice_number: invoiceNumber,
             currency: 'IDR',
             callback_url: input.callbackUrl || 'https://jungutfreshcendol.example/payment-success',
-            line_items: Array.isArray(input.items)
-              ? input.items.map((item) => ({
-                  name: String(item.name || 'Produk'),
-                  price: Math.round(Number(item.price || 0)),
-                  quantity: Math.max(1, Number(item.qty || 1)),
-                }))
-              : undefined,
           },
           payment: {
             payment_due_date: 60,
@@ -115,6 +110,7 @@ const server = http.createServer(async (req, res) => {
           secretKey: DOKU_SECRET_KEY,
           requestId,
           timestamp,
+          requestTarget: REQUEST_TARGET,
           bodyString,
         });
 
@@ -155,6 +151,67 @@ const server = http.createServer(async (req, res) => {
         });
       }
     });
+    return;
+  }
+
+  if (req.method === 'GET' && req.url.startsWith('/api/doku/status/')) {
+    if (!DOKU_CLIENT_ID || !DOKU_SECRET_KEY) {
+      sendJson(res, 500, { ok: false, error: 'DOKU_CLIENT_ID / DOKU_SECRET_KEY belum dikonfigurasi di server/.env' });
+      return;
+    }
+
+    const invoiceNumber = decodeURIComponent(req.url.replace('/api/doku/status/', '').split('?')[0] || '');
+    if (!invoiceNumber) {
+      sendJson(res, 400, { ok: false, error: 'Invoice number wajib diisi.' });
+      return;
+    }
+
+    try {
+      const statusTarget = `/orders/v1/status/${invoiceNumber}`;
+      const requestId = crypto.randomUUID();
+      const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const { signature } = buildDokuSignature({
+        clientId: DOKU_CLIENT_ID,
+        secretKey: DOKU_SECRET_KEY,
+        requestId,
+        timestamp,
+        requestTarget: statusTarget,
+      });
+
+      const dokuRes = await fetch(`${DOKU_BASE_URL}${statusTarget}`, {
+        method: 'GET',
+        headers: {
+          'Client-Id': DOKU_CLIENT_ID,
+          'Request-Id': requestId,
+          'Request-Timestamp': timestamp,
+          Signature: signature,
+        },
+      });
+
+      const dokuJson = await dokuRes.json();
+      console.log('[DOKU STATUS]', invoiceNumber, dokuRes.status, JSON.stringify(dokuJson));
+      const txStatus =
+        dokuJson?.transaction?.status ||
+        dokuJson?.order?.status ||
+        dokuJson?.acquirer?.status ||
+        'PENDING';
+      const paid = ['SUCCESS', 'PAID', 'SETTLED', 'COMPLETED'].includes(
+        String(txStatus).toUpperCase()
+      );
+
+      sendJson(res, dokuRes.ok ? 200 : dokuRes.status || 502, {
+        ok: dokuRes.ok,
+        invoiceNumber,
+        paid,
+        transactionStatus: txStatus,
+        raw: dokuJson,
+      });
+    } catch (err) {
+      sendJson(res, 500, {
+        ok: false,
+        error: err?.message || 'Gagal mengecek status DOKU Sandbox.',
+      });
+    }
     return;
   }
 
