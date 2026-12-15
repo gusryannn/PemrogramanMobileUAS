@@ -590,10 +590,29 @@ export const AppProvider = ({ children }) => {
   };
 
   const verifySubmissionByAdmin = (submissionId, { approved = true, adminNotes = '' } = {}) => {
+    const target = submissions.find((s) => s.id === submissionId);
+    if (!target) {
+      return { ok: false, error: 'Pengajuan tidak ditemukan.' };
+    }
+    if (target.status !== SUBMISSION_STATUS.PENDING_ADMIN_CHECK) {
+      return {
+        ok: false,
+        error: 'Hanya pengajuan berstatus PENDING_ADMIN_CHECK yang dapat diperiksa Admin.',
+      };
+    }
+
+    const trimmedNotes = String(adminNotes || '').trim();
+    if (!approved && !trimmedNotes) {
+      return {
+        ok: false,
+        error: 'Catatan pemeriksaan wajib diisi saat mengembalikan pengajuan (RETURNED_BY_ADMIN).',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
     const nextStatus = approved
       ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
       : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
-    const nowIso = new Date().toISOString();
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
@@ -608,6 +627,21 @@ export const AppProvider = ({ children }) => {
           : s
       )
     );
+
+    if (target.invoiceNumber) {
+      appendChatEntry(target.invoiceNumber, {
+        id: `msg-sys-${Date.now()}`,
+        senderType: 'system',
+        senderName: 'Sistem',
+        message: approved
+          ? `🛡️ Pengajuan ${target.invoiceNumber} telah diverifikasi Admin dan diteruskan ke Owner.`
+          : `🛡️ Pengajuan ${target.invoiceNumber} dikembalikan Admin untuk revisi (${trimmedNotes}).`,
+        imageUri: null,
+        createdAt: nowIso,
+      });
+    }
+
+    return { ok: true, status: nextStatus };
   };
 
   const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
