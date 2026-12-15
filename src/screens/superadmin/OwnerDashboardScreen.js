@@ -683,8 +683,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   kpiEmoji: { fontSize: 18 },
-  kpiValue: { fontSize: 24, fontWeight: '800', marginBottom: 2 },
-  kpiLabel: { fontSize: 12, color: COLORS.textSecondary, lineHeight: 16 },
+  kpiValue: { fontSize: 24, fontWeight: '800', marginBottom: 6, lineHeight: 30 },
+  kpiLabel: { fontSize: 12, color: COLORS.textSecondary, lineHeight: 18 },
   queueHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',

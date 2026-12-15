@@ -431,8 +431,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   metricEmoji: { fontSize: 18 },
-  metricValue: { fontSize: 26, fontWeight: '800', marginBottom: 2 },
-  metricLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
+  metricValue: { fontSize: 26, fontWeight: '800', marginBottom: 6, lineHeight: 32 },
+  metricLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary, lineHeight: 18 },
   queueCard: {
     backgroundColor: COLORS.white,
     borderRadius: 16,
