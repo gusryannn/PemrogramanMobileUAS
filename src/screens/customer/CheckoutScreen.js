@@ -24,10 +24,10 @@ const PAYMENT_METHODS = [
 
 export default function CheckoutScreen({ route, navigation }) {
   const { subtotal, discount } = route.params;
-  const { cart, addOrder } = useApp();
+  const { cart, addOrder, currentUser } = useApp();
 
-  const [customerName, setCustomerName] = useState('Ryan Gus');
-  const [phone, setPhone] = useState('085875824679');
+  const [customerName, setCustomerName] = useState(currentUser?.name || '');
+  const [phone, setPhone] = useState(currentUser?.phone || '');
   const [address, setAddress] = useState('Jl. Hayam Wuruk No. 45, Kesiman');
   const [selectedZone, setSelectedZone] = useState(BALI_ZONES[0]);
   const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHODS[0].name);
@@ -79,7 +79,9 @@ export default function CheckoutScreen({ route, navigation }) {
       deliveryFee,
       status: 'MENUNGGU_PEMBAYARAN',
       statusText: 'Pesanan Diterima, Menunggu Verifikasi',
+      customerId: currentUser?.id || '',
       customerName,
+      customerEmail: currentUser?.email || '',
       phone,
       address,
       zone: selectedZone.name,

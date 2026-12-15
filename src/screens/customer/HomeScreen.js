@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  Image, StatusBar, FlatList,
+  Image, StatusBar, FlatList, TextInput, Alert,
 } from 'react-native';
 import { COLORS, MENU_DATA, REVIEWS, isMenuItemAvailable, resolveMenuImageSource } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
@@ -24,7 +24,33 @@ const HOW_TO_ORDER = [
 ];
 
 export default function HomeScreen({ navigation }) {
-  const { menuItems } = useApp();
+  const {
+    menuItems,
+    reviews = REVIEWS,
+    addReview,
+    orders = [],
+    currentUser,
+    isGuest,
+  } = useApp();
+  const [ratingInput, setRatingInput] = useState(5);
+  const [commentInput, setCommentInput] = useState('');
+
+  const hasPurchased =
+    !isGuest &&
+    orders.some((o) =>
+      o.customerId ? o.customerId === currentUser?.id : currentUser?.id === 'usr-customer-1'
+    );
+
+  const handleSubmitReview = () => {
+    const res = addReview?.({ rating: ratingInput, comment: commentInput });
+    if (!res?.ok) {
+      Alert.alert('Tidak Dapat Mengirim Ulasan', res?.error || 'Terjadi kesalahan.');
+      return;
+    }
+    setCommentInput('');
+    setRatingInput(5);
+    Alert.alert('Terima Kasih!', 'Ulasan Anda berhasil ditambahkan.');
+  };
   const catalog = Array.isArray(menuItems) && menuItems.length > 0 ? menuItems : MENU_DATA;
   const featuredMenu = catalog.filter((m) => m.popular);
 
@@ -137,7 +163,59 @@ export default function HomeScreen({ navigation }) {
           <Text style={styles.ratingStars}>⭐⭐⭐⭐⭐</Text>
           <Text style={styles.ratingLabel}>Rata-rata penilaian</Text>
         </View>
-        {REVIEWS.map((r) => (
+        {hasPurchased ? (
+          <View style={styles.reviewCard}>
+            <Text style={[styles.reviewName, { marginBottom: 8 }]}>Tulis Ulasan Anda</Text>
+            <View style={{ flexDirection: 'row', marginBottom: 10, gap: 6 }}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <TouchableOpacity
+                  key={star}
+                  onPress={() => setRatingInput(star)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ fontSize: 22, opacity: star <= ratingInput ? 1 : 0.25 }}>⭐</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              style={{
+                borderWidth: 1,
+                borderColor: COLORS.grayBorder,
+                borderRadius: 10,
+                padding: 10,
+                minHeight: 60,
+                textAlignVertical: 'top',
+                marginBottom: 10,
+                color: COLORS.text,
+              }}
+              placeholder="Bagikan pengalaman Anda menikmati cendol kami..."
+              placeholderTextColor={COLORS.gray}
+              multiline
+              value={commentInput}
+              onChangeText={setCommentInput}
+            />
+            <TouchableOpacity
+              style={{
+                backgroundColor: COLORS.primary,
+                paddingVertical: 10,
+                borderRadius: 10,
+                alignItems: 'center',
+              }}
+              onPress={handleSubmitReview}
+              activeOpacity={0.85}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Kirim Ulasan</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={[styles.reviewCard, { backgroundColor: '#FEF3C7' }]}>
+            <Text style={{ fontSize: 12, color: '#92400E', fontWeight: '600' }}>
+              🔒 Belanja minimal 1x untuk memberikan rating & ulasan.
+            </Text>
+          </View>
+        )}
+
+        {reviews.map((r) => (
           <View key={r.id} style={styles.reviewCard}>
             <View style={styles.reviewHeader}>
               <View style={styles.reviewAvatar}>

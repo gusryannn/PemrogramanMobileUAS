@@ -1,5 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { MENU_DATA, isMenuItemAvailable } from '../data/menuData';
+import { MENU_DATA, REVIEWS, isMenuItemAvailable } from '../data/menuData';
 import {
   ROLES,
   GUEST_USER,
@@ -85,7 +85,7 @@ export const INITIAL_VOUCHERS = [
 ];
 
 /**
- * Return true when a voucher is approved by Super Admin / Owner and currently active.
+ * Return true when a voucher is approved by Owner and currently active.
  */
 export const isVoucherUsable = (voucher) => {
   if (!voucher || !voucher.code) return false;
@@ -224,6 +224,7 @@ export const AppProvider = ({ children }) => {
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
   const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
+  const [reviews, setReviews] = useState(REVIEWS);
 
   const [cart, setCart] = useState([
     {
@@ -592,24 +593,75 @@ export const AppProvider = ({ children }) => {
     const nextStatus = approved
       ? SUBMISSION_STATUS.VERIFIED_BY_ADMIN
       : SUBMISSION_STATUS.RETURNED_BY_ADMIN;
+    const nowIso = new Date().toISOString();
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
-          ? { ...s, status: nextStatus, adminNotes, updatedAt: new Date().toISOString() }
+          ? {
+              ...s,
+              status: nextStatus,
+              adminNotes: (adminNotes || '').trim(),
+              checkedBy: currentUser?.name || s.checkedBy || 'Admin Operasional',
+              checkedAt: nowIso,
+              updatedAt: nowIso,
+            }
           : s
       )
     );
   };
 
   const approveSubmissionByOwner = (submissionId, { approved = true, ownerNotes = '' } = {}) => {
+    const target = submissions.find((s) => s.id === submissionId);
+    if (!target) {
+      return { ok: false, error: 'Pengajuan tidak ditemukan.' };
+    }
+    if (target.status !== SUBMISSION_STATUS.VERIFIED_BY_ADMIN) {
+      return {
+        ok: false,
+        error: 'Hanya pengajuan berstatus VERIFIED_BY_ADMIN yang dapat diputuskan Owner.',
+      };
+    }
+
+    const trimmedNotes = (ownerNotes || '').trim();
+    if (!approved && !trimmedNotes) {
+      return {
+        ok: false,
+        error: 'Alasan penolakan (ownerNotes) wajib diisi saat menolak pengajuan.',
+      };
+    }
+
     const nextStatus = approved ? SUBMISSION_STATUS.APPROVED : SUBMISSION_STATUS.REJECTED;
+    const nowIso = new Date().toISOString();
+
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
-          ? { ...s, status: nextStatus, ownerNotes, updatedAt: new Date().toISOString() }
+          ? {
+              ...s,
+              status: nextStatus,
+              ownerNotes: trimmedNotes,
+              approvedBy: currentUser?.name || 'Owner / Super Admin',
+              approvedAt: nowIso,
+              updatedAt: nowIso,
+            }
           : s
       )
     );
+
+    if (target.invoiceNumber) {
+      appendChatEntry(target.invoiceNumber, {
+        id: `msg-sys-${Date.now()}`,
+        senderType: 'system',
+        senderName: 'Sistem',
+        message: approved
+          ? `👑 Pengajuan untuk ${target.invoiceNumber} telah DISETUJUI oleh Owner.`
+          : `👑 Pengajuan untuk ${target.invoiceNumber} DITOLAK oleh Owner (${trimmedNotes}).`,
+        imageUri: null,
+        createdAt: nowIso,
+      });
+    }
+
+    return { ok: true, status: nextStatus };
   };
 
   const role = currentUser?.role || ROLES.GUEST;
@@ -646,6 +698,9 @@ export const AppProvider = ({ children }) => {
     );
     if (!matched) {
       return { ok: false, error: 'Email atau password tidak sesuai.' };
+    }
+    if (matched.isActive === false) {
+      return { ok: false, error: 'Akun Anda sedang dinonaktifkan oleh Owner.' };
     }
     return applyAuthenticatedUser(matched);
   };
@@ -770,6 +825,45 @@ export const AppProvider = ({ children }) => {
 
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
+  const updateUserRole = (userId, nextRole) => {
+    if (nextRole !== ROLES.CUSTOMER && nextRole !== ROLES.ADMIN) {
+      return { ok: false, error: 'Role tujuan hanya boleh customer atau admin.' };
+    }
+    const target = users.find((u) => u.id === userId);
+    if (!target) {
+      return { ok: false, error: 'Pengguna tidak ditemukan.' };
+    }
+    if (target.role === ROLES.SUPER_ADMIN) {
+      return { ok: false, error: 'Role Owner / Super Admin tidak dapat diubah.' };
+    }
+    if (target.role === nextRole) {
+      return { ok: true, user: sanitizeUser(target) };
+    }
+    const nextBadge =
+      nextRole === ROLES.ADMIN ? 'Admin Operasional' : 'Pelanggan Setia Jungut';
+    const updatedRaw = { ...target, role: nextRole, badge: nextBadge };
+
+    setUsers((prev) => prev.map((u) => (u.id === userId ? updatedRaw : u)));
+    if (currentUser?.id === userId) {
+      setCurrentUser(sanitizeUser(updatedRaw));
+    }
+    return { ok: true, user: sanitizeUser(updatedRaw) };
+  };
+
+  const toggleUserActive = (userId) => {
+    const target = users.find((u) => u.id === userId);
+    if (!target) {
+      return { ok: false, error: 'Pengguna tidak ditemukan.' };
+    }
+    if (target.role === ROLES.SUPER_ADMIN || target.id === currentUser?.id) {
+      return { ok: false, error: 'Akun Owner / akun aktif saat ini tidak dapat dinonaktifkan.' };
+    }
+    const nextActive = target.isActive === false;
+    const updatedRaw = { ...target, isActive: nextActive };
+    setUsers((prev) => prev.map((u) => (u.id === userId ? updatedRaw : u)));
+    return { ok: true, user: sanitizeUser(updatedRaw), isActive: nextActive };
+  };
+
   const activeVouchers = vouchers.filter(isVoucherUsable);
 
   const findVoucher = (codeOrId) => {
@@ -797,7 +891,7 @@ export const AppProvider = ({ children }) => {
       return {
         valid: false,
         discount: 0,
-        error: 'Voucher belum disetujui Super Admin atau sedang tidak aktif.',
+        error: 'Voucher belum disetujui Owner atau sedang tidak aktif.',
       };
     }
     const percent = Number(found.discountPercent) || 0;
@@ -810,7 +904,7 @@ export const AppProvider = ({ children }) => {
     };
   };
 
-  const createVoucher = ({ code, discountPercent, description = '', autoApprove }) => {
+  const createVoucher = ({ code, discountPercent, description = '', autoApprove = false }) => {
     const normalizedCode = String(code || '')
       .trim()
       .toUpperCase()
@@ -825,8 +919,7 @@ export const AppProvider = ({ children }) => {
     if (findVoucher(normalizedCode)) {
       return { ok: false, error: `Kode voucher ${normalizedCode} sudah terdaftar.` };
     }
-    const shouldApprove =
-      typeof autoApprove === 'boolean' ? autoApprove : role === ROLES.SUPER_ADMIN;
+    const shouldApprove = Boolean(autoApprove);
     const nowIso = new Date().toISOString();
     const newVoucher = {
       id: `vcr-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
@@ -873,15 +966,44 @@ export const AppProvider = ({ children }) => {
       return { ok: false, error: 'Voucher tidak ditemukan.' };
     }
     if (target.approved === false || target.status === 'PENDING_APPROVAL' || target.status === 'REJECTED') {
-      return { ok: false, error: 'Voucher harus disetujui Super Admin sebelum dapat diaktifkan.' };
+      return { ok: false, error: 'Voucher harus disetujui Owner sebelum dapat diaktifkan.' };
     }
     const nextActive = target.active === false;
     setVouchers((prev) =>
       prev.map((v) =>
-        v.id === target.id || v.code === target.code ? { ...v, active: nextActive } : v
+        v.id === target.id || v.code === target.code
+          ? { ...v, active: nextActive }
+          : v
       )
     );
     return { ok: true, active: nextActive };
+  };
+
+  const addReview = ({ rating, comment }) => {
+    if (isGuest) {
+      return { ok: false, error: 'Silakan login terlebih dahulu untuk memberikan ulasan.' };
+    }
+    const hasPurchased = orders.some((o) =>
+      o.customerId ? o.customerId === currentUser?.id : currentUser?.id === 'usr-customer-1'
+    );
+    if (!hasPurchased) {
+      return { ok: false, error: 'Anda harus berbelanja minimal 1 kali sebelum memberikan rating & ulasan.' };
+    }
+    const numericRating = Math.min(5, Math.max(1, Number(rating || 5)));
+    const trimmedComment = (comment || '').trim();
+    if (!trimmedComment) {
+      return { ok: false, error: 'Komentar ulasan wajib diisi.' };
+    }
+    const newReview = {
+      id: Date.now(),
+      customerId: currentUser?.id || '',
+      name: currentUser?.name || 'Pelanggan',
+      rating: numericRating,
+      comment: trimmedComment,
+      date: 'Baru saja',
+    };
+    setReviews((prev) => [newReview, ...prev]);
+    return { ok: true, review: newReview };
   };
 
   useEffect(() => {
@@ -963,6 +1085,8 @@ export const AppProvider = ({ children }) => {
         createVoucher,
         approveVoucher,
         toggleVoucherActive,
+        updateUserRole,
+        toggleUserActive,
         hasPermission,
         menuItems,
         toggleMenuAvailability,
@@ -986,6 +1110,8 @@ export const AppProvider = ({ children }) => {
         markNotificationsRead,
         submissions,
         createSubmission,
+        reviews,
+        addReview,
         createOrderRefundSubmission,
         verifySubmissionByAdmin,
         approveSubmissionByOwner,
