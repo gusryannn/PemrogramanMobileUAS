@@ -21,7 +21,7 @@ export const MENU_DATA = [
     category: 'cendol',
     price: 10000,
     desc: 'Cendol pandan segar dengan gula aren asli dipadukan dengan susu segar.',
-    image: '',
+    image: require('../../assets/images/aren.jpeg'),
     rating: 4.9,
     popular: true,
     available: true,
@@ -32,7 +32,7 @@ export const MENU_DATA = [
     category: 'cendol',
     price: 18000,
     desc: 'Cendol segar dipadukan dengan kopi espresso yang nikmat.',
-    image: '',
+    image: require('../../assets/images/kopi.jpeg'),
     rating: 4.8,
     popular: true,
     available: true,
@@ -43,7 +43,7 @@ export const MENU_DATA = [
     category: 'cendol',
     price: 15000,
     desc: 'Cendol dengan tambahan teh thailand.',
-    image: '',
+    image: require('../../assets/images/thaitea.jpeg'),
     rating: 4.7,
     popular: true,
     available: true,
@@ -54,7 +54,7 @@ export const MENU_DATA = [
     category: 'cendol',
     price: 16000,
     desc: 'Cendol segar dengan topping alpukat lembut pilihan.',
-    image: '',
+    image: require('../../assets/images/alpukat.jpeg'),
     rating: 4.6,
     popular: false,
     available: true,
@@ -65,7 +65,7 @@ export const MENU_DATA = [
     category: 'minuman',
     price: 12000,
     desc: 'Kelapa muda segar langsung dipetik, disajikan dingin.',
-    image: '',
+    image: require('../../assets/images/kelapa-muda.jpeg'),
     rating: 4.5,
     popular: false,
     available: true,
@@ -76,7 +76,7 @@ export const MENU_DATA = [
     category: 'minuman',
     price: 10000,
     desc: 'Minuman segar berbahan daun pandan asli tanpa pewarna buatan.',
-    image: '',
+    image: require('../../assets/images/es-pandan.jpeg'),
     rating: 4.4,
     popular: false,
     available: true,
@@ -87,7 +87,7 @@ export const MENU_DATA = [
     category: 'topping',
     price: 5000,
     desc: 'Ketan hitam pulen dimasak dengan santan segar.',
-    image: '',
+    image: require('../../assets/images/ketan-hitam.jpeg'),
     rating: 4.6,
     popular: false,
     available: true,
@@ -98,12 +98,22 @@ export const MENU_DATA = [
     category: 'topping',
     price: 5000,
     desc: 'Potongan nangka matang pilihan yang manis dan harum.',
-    image: '',
+    image: require('../../assets/images/nangka-segar.jpeg'),
     rating: 4.5,
     popular: false,
     available: true,
   },
 ];
+
+/**
+ * Resolve a menu item's bundled asset or remote URI into an Image source.
+ */
+export function resolveMenuImageSource(image, menuId) {
+  const source =
+    image || (menuId != null ? MENU_DATA.find((m) => m.id === menuId)?.image : null);
+  if (!source) return null;
+  return typeof source === 'string' ? { uri: source } : source;
+}
 
 export const isMenuItemAvailable = (item) => item?.available !== false;
 

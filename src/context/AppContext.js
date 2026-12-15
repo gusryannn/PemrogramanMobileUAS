@@ -9,6 +9,7 @@ import {
   validateRegistrationForm,
 } from '../data/authData';
 import {
+  ORDER_STATUS,
   INITIAL_CHATS,
   SUBMISSION_STATUS,
   normalizeOrderStatus,
@@ -17,7 +18,43 @@ import {
 } from '../data/orderData';
 import { readStoredJson, writeStoredJson, STORAGE_KEYS } from '../utils/storage';
 
+const NEXT_ORDER_STATUS = {
+  [ORDER_STATUS.PENDING]: ORDER_STATUS.DIBAYAR,
+  [ORDER_STATUS.DIBAYAR]: ORDER_STATUS.SEDANG_DIKIRIM,
+  [ORDER_STATUS.SEDANG_DIKIRIM]: ORDER_STATUS.DIAMBIL,
+  [ORDER_STATUS.DIAMBIL]: ORDER_STATUS.SELESAI,
+};
+
 const AppContext = createContext();
+
+/**
+ * Builds a collision-free uniqueness key for a cart line item from product ID,
+ * selected topping, and order note so distinct customizations never merge.
+ */
+export const buildCartItemKey = (productId, selectedTopping = '', note = '') => {
+  const normalizedTopping = String(selectedTopping ?? '').trim();
+  const normalizedNote = String(note ?? '').trim();
+  return JSON.stringify([productId ?? '', normalizedTopping, normalizedNote]);
+};
+
+/**
+ * Returns the uniqueness key for an existing cart item, falling back to
+ * computing it if the item predates `cartKey`.
+ */
+export const getCartItemKey = (item) => {
+  if (!item) return '';
+  return item.cartKey || buildCartItemKey(item.id, item.selectedTopping, item.note);
+};
+
+const isTargetCartItem = (item, keyOrId, selectedTopping, note, hasExactKeyMatch) => {
+  if (selectedTopping !== undefined || note !== undefined) {
+    return getCartItemKey(item) === buildCartItemKey(keyOrId, selectedTopping ?? '', note ?? '');
+  }
+  if (hasExactKeyMatch) {
+    return getCartItemKey(item) === keyOrId;
+  }
+  return item.id === keyOrId;
+};
 
 const buildInitialMenuItems = () =>
   MENU_DATA.map((item) => ({
@@ -64,16 +101,37 @@ export const AppProvider = ({ children }) => {
       qty: 2,
       note: 'Sedikit es',
       selectedTopping: 'Ketan Hitam',
+      cartKey: buildCartItemKey(MENU_DATA[0].id, 'Ketan Hitam', 'Sedikit es'),
     },
     {
       ...MENU_DATA[1],
       qty: 1,
       note: 'Gula dipisah',
       selectedTopping: 'Nangka Segar',
+      cartKey: buildCartItemKey(MENU_DATA[1].id, 'Nangka Segar', 'Gula dipisah'),
     },
   ]);
 
   const [orders, setOrders] = useState([
+    {
+      id: 'INV-20261027-002',
+      customerId: 'usr-customer-1',
+      customerName: 'Ryan Gus',
+      customerPhone: '085875824679',
+      date: '27 Okt 2026, 09:15 WITA',
+      updatedAt: '2026-10-27T09:15:00+08:00',
+      items: [
+        { name: 'Cendol Gula Aren', qty: 2, price: 15000 },
+        { name: 'Es Kelapa Muda', qty: 1, price: 12000 },
+      ],
+      total: 47000,
+      status: ORDER_STATUS.PENDING,
+      statusText: 'Menunggu Verifikasi Pembayaran',
+      zone: 'Kota Denpasar (Pusat)',
+      address: 'Jl. Turi No. 21, Kesiman, Denpasar',
+      paymentMethod: 'QRIS (Gopay, OVO, Dana, ShopeePay)',
+      proofPhotoUrl: null,
+    },
     {
       id: 'INV-20261026-001',
       customerId: 'usr-customer-1',
@@ -137,42 +195,73 @@ export const AppProvider = ({ children }) => {
     if (!product) {
       return { ok: false, error: 'Menu tidak ditemukan.' };
     }
+    if (qty <= 0) {
+      return { ok: false, error: 'Jumlah pesanan minimal 1.' };
+    }
     const liveItem = menuItems.find((item) => item.id === product.id);
     if (!isMenuItemAvailable(liveItem || product) || !isMenuItemAvailable(product)) {
       return { ok: false, error: 'Menu sedang habis dan tidak dapat dipesan.' };
     }
+    const normalizedNote = String(note ?? '').trim();
+    const normalizedTopping = String(selectedTopping ?? '').trim();
+    const cartKey = buildCartItemKey(product.id, normalizedTopping, normalizedNote);
     setCart((prevCart) => {
-      const existingIndex = prevCart.findIndex((item) => item.id === product.id);
+      const existingIndex = prevCart.findIndex(
+        (item) => getCartItemKey(item) === cartKey
+      );
       if (existingIndex > -1) {
         const updated = [...prevCart];
         updated[existingIndex] = {
           ...updated[existingIndex],
           qty: updated[existingIndex].qty + qty,
+          cartKey,
         };
         return updated;
-      } else {
-        return [...prevCart, { ...product, qty, note, selectedTopping }];
       }
+      return [
+        ...prevCart,
+        {
+          ...product,
+          qty,
+          note: normalizedNote,
+          selectedTopping: normalizedTopping,
+          cartKey,
+        },
+      ];
     });
     return { ok: true };
   };
 
-  const updateCartQty = (id, delta) => {
-    setCart((prevCart) =>
-      prevCart
+  const updateCartQty = (keyOrId, delta, selectedTopping, note) => {
+    setCart((prevCart) => {
+      const hasExactKeyMatch =
+        selectedTopping === undefined &&
+        note === undefined &&
+        prevCart.some((item) => getCartItemKey(item) === keyOrId);
+
+      return prevCart
         .map((item) => {
-          if (item.id === id) {
+          if (isTargetCartItem(item, keyOrId, selectedTopping, note, hasExactKeyMatch)) {
             const newQty = item.qty + delta;
             return newQty > 0 ? { ...item, qty: newQty } : null;
           }
           return item;
         })
-        .filter(Boolean)
-    );
+        .filter(Boolean);
+    });
   };
 
-  const removeFromCart = (id) => {
-    setCart((prevCart) => prevCart.filter((item) => item.id !== id));
+  const removeFromCart = (keyOrId, selectedTopping, note) => {
+    setCart((prevCart) => {
+      const hasExactKeyMatch =
+        selectedTopping === undefined &&
+        note === undefined &&
+        prevCart.some((item) => getCartItemKey(item) === keyOrId);
+
+      return prevCart.filter(
+        (item) => !isTargetCartItem(item, keyOrId, selectedTopping, note, hasExactKeyMatch)
+      );
+    });
   };
 
   const clearCart = () => {
@@ -209,16 +298,25 @@ export const AppProvider = ({ children }) => {
   };
 
   const updateOrderStatus = (invoiceNumber, newStatus, options = {}) => {
+    if (!invoiceNumber) {
+      return { ok: false, error: 'Nomor invoice wajib diisi.' };
+    }
     const meta = getOrderStatusMeta(newStatus);
     const nowIso = new Date().toISOString();
+    let matched = false;
     setOrders((prev) =>
       prev.map((order) => {
         if (order.id !== invoiceNumber) return order;
+        matched = true;
         return {
           ...order,
           status: meta.canonical,
           statusText: options.statusText || meta.label,
           proofPhotoUrl: options.proofPhotoUrl ?? order.proofPhotoUrl ?? null,
+          verifiedBy:
+            meta.canonical === ORDER_STATUS.DIBAYAR
+              ? options.verifiedBy || currentUser?.name || 'Admin Operasional'
+              : order.verifiedBy,
           updatedAt: nowIso,
         };
       })
@@ -233,17 +331,32 @@ export const AppProvider = ({ children }) => {
         createdAt: nowIso,
       });
     }
+    return { ok: true, matched, status: meta.canonical };
   };
 
-  const sendChatMessage = (invoiceNumber, { message = '', imageUri = null }) => {
+  const advanceOrderStatus = (invoiceNumber, options = {}) => {
+    const target = orders.find((o) => o.id === invoiceNumber);
+    if (!target) {
+      return { ok: false, error: 'Pesanan tidak ditemukan.' };
+    }
+    const currentCanonical = normalizeOrderStatus(target.status);
+    const nextStatus = NEXT_ORDER_STATUS[currentCanonical];
+    if (!nextStatus) {
+      return { ok: false, error: 'Pesanan sudah berstatus Selesai.' };
+    }
+    return updateOrderStatus(invoiceNumber, nextStatus, options);
+  };
+
+  const sendChatMessage = (invoiceNumber, { message = '', imageUri = null, senderType = null }) => {
     const trimmed = (message || '').trim();
     if (!invoiceNumber || (!trimmed && !imageUri)) {
       return { ok: false, error: 'Pesan atau gambar wajib diisi.' };
     }
-    const isStaff = role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN;
+    const isStaff =
+      senderType === 'kurir' || role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN;
     const entry = {
       id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      senderType: isStaff ? 'kurir' : 'customer',
+      senderType: senderType || (isStaff ? 'kurir' : 'customer'),
       senderName: currentUser?.name || (isStaff ? 'Kurir' : 'Pelanggan'),
       message: trimmed,
       imageUri,
@@ -476,6 +589,7 @@ export const AppProvider = ({ children }) => {
         orders,
         addOrder,
         updateOrderStatus,
+        advanceOrderStatus,
         findOrderByInvoice,
         chatMessagesByOrder,
         getOrderChats,

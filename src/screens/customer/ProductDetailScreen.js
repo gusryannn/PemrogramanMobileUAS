@@ -3,7 +3,7 @@ import {
   View, Text, Image, ScrollView, StyleSheet,
   TouchableOpacity, TextInput, StatusBar, Alert,
 } from 'react-native';
-import { COLORS, isMenuItemAvailable } from '../../data/menuData';
+import { COLORS, isMenuItemAvailable, resolveMenuImageSource } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../../components';
 
@@ -28,6 +28,7 @@ export default function ProductDetailScreen({ route, navigation }) {
   const toppingPrice = TOPPINGS.find((t) => t.name === selectedTopping)?.price || 0;
   const unitPrice = item.price + toppingPrice;
   const totalPrice = unitPrice * qty;
+  const imageSource = resolveMenuImageSource(item.image, item.id);
 
   const handleAddToCart = () => {
     if (!available) {
@@ -64,20 +65,18 @@ export default function ProductDetailScreen({ route, navigation }) {
     <View style={styles.container}>
       <StatusBar backgroundColor="transparent" translucent barStyle="dark-content" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {item.image ? (
-          <View style={styles.imageWrapper}>
-            <Image source={{ uri: item.image }} style={styles.image} />
-            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-              <Text style={styles.backBtnText}>←</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={styles.topBarNoImage}>
-            <TouchableOpacity style={styles.backBtnNoImage} onPress={() => navigation.goBack()}>
-              <Text style={styles.backBtnTextNoImage}>← Kembali</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+        <View style={styles.imageWrapper}>
+          {imageSource ? (
+            <Image source={imageSource} style={styles.image} resizeMode="cover" />
+          ) : (
+            <View style={[styles.image, styles.placeholderImage]}>
+              <Text style={styles.placeholderEmoji}>🍵</Text>
+            </View>
+          )}
+          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+            <Text style={styles.backBtnText}>←</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.body}>
           <View style={styles.badgeRow}>
