@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../data/menuData';
+import { ORDER_STATUS, normalizeOrderStatus } from '../data/orderData';
 import { useApp } from '../context/AppContext';
 
 import SplashScreen from '../screens/auth/SplashScreen';
@@ -159,7 +160,7 @@ export function AdminTabNavigator() {
   const orders = appContext.orders || [];
   const insets = useSafeAreaInsets();
   const pendingOrdersCount = orders.filter(
-    (order) => order.status === 'MENUNGGU_PEMBAYARAN'
+    (order) => normalizeOrderStatus(order.status) === ORDER_STATUS.PENDING
   ).length;
   const tabBarOptions = getSharedTabBarOptions(insets);
 
