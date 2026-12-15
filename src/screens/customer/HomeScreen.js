@@ -3,7 +3,9 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   Image, StatusBar, FlatList,
 } from 'react-native';
-import { COLORS, MENU_DATA, REVIEWS } from '../../data/menuData';
+import { COLORS, MENU_DATA, REVIEWS, isMenuItemAvailable } from '../../data/menuData';
+import { useApp } from '../../context/AppContext';
+import { StatusBadge } from '../../components';
 
 const STATS = [
   { value: '5.000+', label: 'Pelanggan/Bulan', emoji: '😊' },
@@ -22,7 +24,9 @@ const HOW_TO_ORDER = [
 ];
 
 export default function HomeScreen({ navigation }) {
-  const featuredMenu = MENU_DATA.filter((m) => m.popular);
+  const { menuItems } = useApp();
+  const catalog = Array.isArray(menuItems) && menuItems.length > 0 ? menuItems : MENU_DATA;
+  const featuredMenu = catalog.filter((m) => m.popular);
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
@@ -85,26 +89,37 @@ export default function HomeScreen({ navigation }) {
           </TouchableOpacity>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 4 }}>
-          {featuredMenu.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.menuCard}
-              onPress={() => navigation.navigate('ProductDetail', { item })}
-              activeOpacity={0.9}
-            >
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.menuCardImage} />
-              ) : null}
-              <View style={styles.menuCardBody}>
-                <Text style={styles.menuCardName}>{item.name}</Text>
-                <View style={styles.menuCardRatingRow}>
-                  <Text style={styles.menuCardRating}>⭐ {item.rating}</Text>
-                  <Text style={styles.menuCardCategory}>{item.category}</Text>
+          {featuredMenu.map((item) => {
+            const available = isMenuItemAvailable(item);
+            return (
+              <TouchableOpacity
+                key={item.id}
+                style={[styles.menuCard, !available && styles.menuCardUnavailable]}
+                onPress={() => navigation.navigate('ProductDetail', { item })}
+                activeOpacity={0.9}
+              >
+                {item.image ? (
+                  <Image
+                    source={{ uri: item.image }}
+                    style={[styles.menuCardImage, !available && styles.menuCardImageUnavailable]}
+                  />
+                ) : null}
+                <View style={styles.menuCardBody}>
+                  {!available && (
+                    <StatusBadge label="Habis" variant="danger" style={styles.outOfStockBadge} />
+                  )}
+                  <Text style={styles.menuCardName}>{item.name}</Text>
+                  <View style={styles.menuCardRatingRow}>
+                    <Text style={styles.menuCardRating}>⭐ {item.rating}</Text>
+                    <Text style={styles.menuCardCategory}>{item.category}</Text>
+                  </View>
+                  <Text style={[styles.menuCardPrice, !available && styles.menuCardPriceUnavailable]}>
+                    Rp {item.price.toLocaleString('id-ID')}
+                  </Text>
                 </View>
-                <Text style={styles.menuCardPrice}>Rp {item.price.toLocaleString('id-ID')}</Text>
-              </View>
-            </TouchableOpacity>
-          ))}
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
@@ -217,7 +232,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden', elevation: 2,
     shadowColor: '#000', shadowOpacity: 0.07, shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
   },
+  menuCardUnavailable: { opacity: 0.78 },
   menuCardImage: { width: '100%', height: 110, backgroundColor: '#e5e7eb' },
+  menuCardImageUnavailable: { opacity: 0.55 },
+  outOfStockBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
   placeholderImage: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -234,6 +257,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden',
   },
   menuCardPrice: { fontSize: 15, fontWeight: '800', color: COLORS.primary },
+  menuCardPriceUnavailable: { color: COLORS.gray },
   ratingBox: {
     backgroundColor: COLORS.primaryDark, borderRadius: 16, padding: 20,
     alignItems: 'center', marginBottom: 14,

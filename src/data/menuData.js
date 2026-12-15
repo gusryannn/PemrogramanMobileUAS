@@ -24,6 +24,7 @@ export const MENU_DATA = [
     image: '',
     rating: 4.9,
     popular: true,
+    available: true,
   },
   {
     id: 2,
@@ -34,6 +35,7 @@ export const MENU_DATA = [
     image: '',
     rating: 4.8,
     popular: true,
+    available: true,
   },
   {
     id: 3,
@@ -44,6 +46,7 @@ export const MENU_DATA = [
     image: '',
     rating: 4.7,
     popular: true,
+    available: true,
   },
   {
     id: 4,
@@ -54,6 +57,7 @@ export const MENU_DATA = [
     image: '',
     rating: 4.6,
     popular: false,
+    available: true,
   },
   {
     id: 5,
@@ -64,6 +68,7 @@ export const MENU_DATA = [
     image: '',
     rating: 4.5,
     popular: false,
+    available: true,
   },
   {
     id: 6,
@@ -74,6 +79,7 @@ export const MENU_DATA = [
     image: '',
     rating: 4.4,
     popular: false,
+    available: true,
   },
   {
     id: 7,
@@ -84,6 +90,7 @@ export const MENU_DATA = [
     image: '',
     rating: 4.6,
     popular: false,
+    available: true,
   },
   {
     id: 8,
@@ -94,8 +101,11 @@ export const MENU_DATA = [
     image: '',
     rating: 4.5,
     popular: false,
+    available: true,
   },
 ];
+
+export const isMenuItemAvailable = (item) => item?.available !== false;
 
 export const REVIEWS = [
   { id: 1, name: 'Dewa Ayu', rating: 5, comment: 'Cendolnya enak banget! Segar dan manisnya pas. Recommended!', date: '2 hari lalu' },

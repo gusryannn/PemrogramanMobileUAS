@@ -3,15 +3,20 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, Image, StatusBar,
 } from 'react-native';
-import { COLORS, MENU_DATA } from '../../data/menuData';
+import { COLORS, MENU_DATA, isMenuItemAvailable } from '../../data/menuData';
+import { useApp } from '../../context/AppContext';
+import { StatusBadge } from '../../components';
 
 const CATEGORIES = ['Semua', 'Cendol', 'Minuman', 'Topping'];
 
 export default function MenuScreen({ navigation }) {
+  const { menuItems } = useApp();
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('Semua');
 
-  const filtered = MENU_DATA.filter((item) => {
+  const catalog = Array.isArray(menuItems) && menuItems.length > 0 ? menuItems : MENU_DATA;
+
+  const filtered = catalog.filter((item) => {
     const matchSearch = item.name.toLowerCase().includes(search.toLowerCase());
     const matchCat =
       activeCategory === 'Semua' ||
@@ -70,34 +75,55 @@ export default function MenuScreen({ navigation }) {
           </View>
         ) : (
           <View style={styles.cardGrid}>
-            {filtered.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.card}
-                onPress={() => navigation.navigate('ProductDetail', { item })}
-                activeOpacity={0.9}
-              >
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.cardImage} />
-                ) : null}
-                <View style={styles.cardBody}>
-                  {item.popular && (
-                    <View style={styles.popularBadgeInline}>
-                      <Text style={styles.popularText}>★ Populer</Text>
+            {filtered.map((item) => {
+              const available = isMenuItemAvailable(item);
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[styles.card, !available && styles.cardUnavailable]}
+                  onPress={() => navigation.navigate('ProductDetail', { item })}
+                  activeOpacity={0.9}
+                >
+                  {item.image ? (
+                    <Image
+                      source={{ uri: item.image }}
+                      style={[styles.cardImage, !available && styles.cardImageUnavailable]}
+                    />
+                  ) : null}
+                  <View style={styles.cardBody}>
+                    {(item.popular || !available) && (
+                      <View style={styles.cardBadges}>
+                        {!available && (
+                          <StatusBadge label="Habis" variant="danger" style={styles.outOfStockBadge} />
+                        )}
+                        {item.popular && (
+                          <View style={styles.popularBadgeInline}>
+                            <Text style={styles.popularText}>★ Populer</Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+                    <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+                    <Text style={styles.cardDesc} numberOfLines={2}>{item.desc}</Text>
+                    <View style={styles.cardFooter}>
+                      <Text style={[styles.cardPrice, !available && styles.cardPriceUnavailable]}>
+                        Rp {item.price.toLocaleString('id-ID')}
+                      </Text>
+                      <TouchableOpacity
+                        style={[styles.addBtn, !available && styles.addBtnDisabled]}
+                        onPress={() => navigation.navigate('ProductDetail', { item })}
+                        disabled={!available}
+                        accessibilityState={{ disabled: !available }}
+                      >
+                        <Text style={[styles.addBtnText, !available && styles.addBtnTextDisabled]}>
+                          {available ? '+ Pesan' : 'Habis'}
+                        </Text>
+                      </TouchableOpacity>
                     </View>
-                  )}
-                  <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
-                  <Text style={styles.cardDesc} numberOfLines={2}>{item.desc}</Text>
-                  <View style={styles.cardFooter}>
-                    <Text style={styles.cardPrice}>Rp {item.price.toLocaleString('id-ID')}</Text>
-                    <TouchableOpacity style={styles.addBtn}
-                      onPress={() => navigation.navigate('ProductDetail', { item })}>
-                      <Text style={styles.addBtnText}>+ Pesan</Text>
-                    </TouchableOpacity>
                   </View>
-                </View>
-              </TouchableOpacity>
-            ))}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
         <View style={{ height: 20 }} />
@@ -150,20 +176,37 @@ const styles = StyleSheet.create({
     overflow: 'hidden', elevation: 2,
     shadowColor: '#000', shadowOpacity: 0.07, shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
   },
+  cardUnavailable: {
+    opacity: 0.78,
+  },
   cardImage: { width: '100%', height: 120, backgroundColor: '#e5e7eb' },
+  cardImageUnavailable: {
+    opacity: 0.55,
+  },
   placeholderImage: {
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#e5e7eb',
   },
   placeholderEmoji: { fontSize: 36, opacity: 0.6 },
+  cardBadges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  outOfStockBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
   popularBadgeInline: {
     alignSelf: 'flex-start',
     backgroundColor: COLORS.accent,
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    marginBottom: 6,
   },
   popularBadge: {
     position: 'absolute', top: 8, left: 8,
@@ -175,10 +218,15 @@ const styles = StyleSheet.create({
   cardDesc: { fontSize: 11, color: COLORS.gray, lineHeight: 16, marginBottom: 8 },
   cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardPrice: { fontSize: 14, fontWeight: '800', color: COLORS.primary },
+  cardPriceUnavailable: { color: COLORS.gray },
   addBtn: {
     backgroundColor: COLORS.primary, borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 5,
   },
+  addBtnDisabled: {
+    backgroundColor: COLORS.grayBorder,
+  },
   addBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  addBtnTextDisabled: { color: COLORS.gray },
 });
 
