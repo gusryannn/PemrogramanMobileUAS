@@ -45,4 +45,4 @@ Menampilkan etalase produk Jungut Fresh Cendol melalui Beranda interaktif, halam
 - [x] Seluruh komponen HomeScreen menampilkan data dari `MENU_DATA` dan `REVIEWS`.
 - [x] Filter kategori dan search di `MenuScreen` bekerja secara bersamaan secara real-time.
 - [x] Harga di tombol `+ Keranjang` pada `ProductDetailScreen` otomatis bertambah sesuai harga topping × qty.
-- [ ] Produk yang dinonaktifkan/habis stok oleh Admin (`available === false`) menampilkan badge *"Habis"* dan tidak dapat dimasukkan ke keranjang.
+- [x] Produk yang dinonaktifkan/habis stok oleh Admin (`available === false`) menampilkan badge *"Habis"* dan tidak dapat dimasukkan ke keranjang.
