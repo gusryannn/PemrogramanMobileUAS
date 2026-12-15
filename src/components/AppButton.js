@@ -1,6 +1,7 @@
 import React from 'react';
 import { TouchableOpacity, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { COLORS } from '../data/menuData';
+import { triggerTapFeedback } from '../utils/feedback';
 
 const BUTTON_VARIANTS = {
   primary: {

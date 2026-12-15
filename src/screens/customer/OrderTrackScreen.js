@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import MapView, { Marker } from 'react-native-maps';
 import * as ImagePicker from 'expo-image-picker';
 import {
   View, Text, ScrollView, StyleSheet, Image,
@@ -55,6 +56,24 @@ export default function OrderTrackScreen({ route }) {
   const [selectedImageUri, setSelectedImageUri] = useState(null);
   const [refundVisible, setRefundVisible] = useState(false);
   const [refundReason, setRefundReason] = useState('');
+  const [courierProgress, setCourierProgress] = useState(0.25);
+
+  const outletCoords = { latitude: -8.6478, longitude: 115.2528 };
+  const destCoords = liveOrder?.coords || { latitude: -8.665, longitude: 115.225 };
+  const isDelivering = liveOrder.status === 'SEDANG_DIKIRIM';
+
+  useEffect(() => {
+    if (!isDelivering) return;
+    const timer = setInterval(() => {
+      setCourierProgress((prev) => (prev >= 0.9 ? 0.2 : Number((prev + 0.1).toFixed(2))));
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [isDelivering]);
+
+  const courierCoords = {
+    latitude: outletCoords.latitude + (destCoords.latitude - outletCoords.latitude) * courierProgress,
+    longitude: outletCoords.longitude + (destCoords.longitude - outletCoords.longitude) * courierProgress,
+  };
 
   const handleRefundSubmit = () => {
     const res = createOrderRefundSubmission({
@@ -103,6 +122,28 @@ export default function OrderTrackScreen({ route }) {
       <StatusBar backgroundColor={COLORS.primaryDark} barStyle="light-content" />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {isDelivering ? (
+          <View style={styles.headerCard}>
+            <Text style={{ fontSize: 15, fontWeight: '800', color: COLORS.text, marginBottom: 8 }}>
+              Peta Lokasi Kurir (Live GPS Simulasi) 🛵
+            </Text>
+            <View style={{ height: 200, borderRadius: 14, overflow: 'hidden' }}>
+              <MapView
+                style={{ flex: 1 }}
+                initialRegion={{
+                  latitude: (outletCoords.latitude + destCoords.latitude) / 2,
+                  longitude: (outletCoords.longitude + destCoords.longitude) / 2,
+                  latitudeDelta: Math.max(0.03, Math.abs(outletCoords.latitude - destCoords.latitude) * 1.6),
+                  longitudeDelta: Math.max(0.03, Math.abs(outletCoords.longitude - destCoords.longitude) * 1.6),
+                }}
+              >
+                <Marker coordinate={outletCoords} title="Outlet Kesiman" description="Titik Awal Pengiriman" pinColor="green" />
+                <Marker coordinate={courierCoords} title="Kurir Jungut Fresh" description="Sedang dalam perjalanan" pinColor="orange" />
+                <Marker coordinate={destCoords} title="Lokasi Tujuan" description={liveOrder.address} pinColor="red" />
+              </MapView>
+            </View>
+          </View>
+        ) : null}
         <View style={styles.headerCard}>
           <View style={styles.headerRow}>
             <View>

@@ -85,6 +85,8 @@ export default function ProfileScreen({ navigation }) {
     orders = [],
     vouchers = [],
     submissions = [],
+    userPoints = 0,
+    membershipTier = 'Bronze',
   } = useApp();
 
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -280,6 +282,22 @@ export default function ProfileScreen({ navigation }) {
         <View style={styles.menuCard}>
           <View style={styles.sectionHeaderRow}>
             <View>
+              <Text style={styles.menuSectionTitle}>Poin & Membership ({membershipTier})</Text>
+              <Text style={styles.sectionSubText}>
+                Dapat poin otomatis setiap pesanan selesai
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 }}>
+              <Text style={{ fontWeight: '800', color: '#92400E', fontSize: 13 }}>
+                🪙 {userPoints} Poin
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.menuCard}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={{ flex: 1, marginRight: 10 }}>
               <Text style={styles.menuSectionTitle}>Status Pengajuan Saya</Text>
               <Text style={styles.sectionSubText}>
                 Progres cek Admin & persetujuan Owner

@@ -16,7 +16,7 @@ function loadEnvFile() {
     const val = trimmed.slice(eqIndex + 1).trim();
     if (!process.env[key]) {
       process.env[key] = val;
-    }y
+    }
   }
 }
 

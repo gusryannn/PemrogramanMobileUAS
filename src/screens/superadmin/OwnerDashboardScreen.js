@@ -424,6 +424,38 @@ export default function OwnerDashboardScreen({ navigation }) {
             </TouchableOpacity>
           ))}
         </View>
+        {/* Performa Cabang (Multi-Outlet Analytics) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Performa Cabang (Outlet)</Text>
+          {[
+            { name: 'Outlet Kesiman (Pusat)', zoneKey: 'Denpasar', baseOrders: 142, baseRevenue: 5450000 },
+            { name: 'Outlet Kuta / Badung', zoneKey: 'Badung', baseOrders: 98, baseRevenue: 3920000 },
+            { name: 'Outlet Ubud / Gianyar', zoneKey: 'Gianyar', baseOrders: 76, baseRevenue: 3180000 },
+          ].map((branch) => {
+            const liveBranchOrders = orders.filter((o) =>
+              String(o.zone || '').toLowerCase().includes(branch.zoneKey.toLowerCase())
+            );
+            const totalBranchOrders = branch.baseOrders + liveBranchOrders.length;
+            const totalBranchRevenue =
+              branch.baseRevenue +
+              liveBranchOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+            return (
+              <BrandCard key={branch.name} style={{ marginBottom: 10, padding: 14 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: COLORS.text }}>
+                    🏪 {branch.name}
+                  </Text>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.primaryDark }}>
+                    {formatRupiah(totalBranchRevenue)}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 12, color: COLORS.textSecondary, marginTop: 4 }}>
+                  {totalBranchOrders} transaksi • +{liveBranchOrders.length} pesanan baru
+                </Text>
+              </BrandCard>
+            );
+          })}
+        </View>
       </ScrollView>
     </View>
   );

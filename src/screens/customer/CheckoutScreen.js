@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import * as Location from 'expo-location';
 import {
   View, Text, ScrollView, StyleSheet,
   TouchableOpacity, TextInput, Alert, StatusBar, Linking, ActivityIndicator,
@@ -31,7 +32,39 @@ export default function CheckoutScreen({ route, navigation }) {
   const [address, setAddress] = useState('Jl. Hayam Wuruk No. 45, Kesiman');
   const [selectedZone, setSelectedZone] = useState(BALI_ZONES[0]);
   const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHODS[0].name);
+  const [deliveryType, setDeliveryType] = useState('NOW');
+  const [scheduleSlot, setScheduleSlot] = useState('Besok, 10:00 WITA');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [deliveryCoords, setDeliveryCoords] = useState(null);
+
+  const handleUseCurrentLocation = async () => {
+    try {
+      setLocatingGps(true);
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Izin Lokasi Ditolak', 'Aktifkan izin lokasi/GPS agar alamat bisa diisi otomatis.');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude } = pos.coords;
+      setDeliveryCoords({ latitude, longitude });
+      const places = await Location.reverseGeocodeAsync({ latitude, longitude });
+      if (places && places.length > 0) {
+        const p = places[0];
+        const parts = [p.street, p.district, p.city || p.subregion, p.region].filter(Boolean);
+        setAddress(parts.length > 0 ? parts.join(', ') : `GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+      } else {
+        setAddress(`GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+      }
+    } catch (err) {
+      Alert.alert('GPS Tidak Aktif', 'Pastikan GPS/Lokasi di HP sudah dinyalakan, lalu coba lagi.');
+    } finally {
+      setLocatingGps(false);
+    }
+  };
 
   const deliveryFee = selectedZone.fee;
   const grandTotal = subtotal - discount + deliveryFee;
@@ -85,6 +118,8 @@ export default function CheckoutScreen({ route, navigation }) {
       phone,
       address,
       zone: selectedZone.name,
+      coords: deliveryCoords,
+      deliverySchedule: deliveryType === 'PREORDER' ? scheduleSlot : 'Kirim Sekarang',
       paymentMethod,
       paymentUrl,
     };
@@ -101,7 +136,11 @@ export default function CheckoutScreen({ route, navigation }) {
   return (
     <View style={styles.container}>
       <StatusBar backgroundColor={COLORS.primaryDark} barStyle="light-content" />
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.stepContainer}>
           <Text style={styles.stepDone}>✓ Keranjang</Text>
           <Text style={styles.stepDivider}>→</Text>
@@ -138,6 +177,25 @@ export default function CheckoutScreen({ route, navigation }) {
             multiline
             placeholder="Alamat lengkap beserta patokan rumah"
           />
+          <TouchableOpacity
+            style={{
+              backgroundColor: '#ECFDF5',
+              borderWidth: 1,
+              borderColor: '#A7F3D0',
+              borderRadius: 10,
+              paddingVertical: 9,
+              paddingHorizontal: 12,
+              alignItems: 'center',
+              marginTop: 6,
+            }}
+            onPress={handleUseCurrentLocation}
+            disabled={locatingGps}
+            activeOpacity={0.8}
+          >
+            <Text style={{ color: COLORS.primaryDark, fontWeight: '700', fontSize: 12 }}>
+              {locatingGps ? 'Mengambil lokasi GPS...' : '📍 Gunakan Lokasi Saat Ini (GPS)'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.card}>
@@ -172,6 +230,67 @@ export default function CheckoutScreen({ route, navigation }) {
               </Text>
             </TouchableOpacity>
           ))}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardHeader}>Waktu Pengiriman (Pre-Order)</Text>
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: deliveryType === 'PREORDER' ? 10 : 0 }}>
+            {[
+              { key: 'NOW', label: '⚡ Kirim Sekarang' },
+              { key: 'PREORDER', label: '📅 Pre-Order' },
+            ].map((opt) => (
+              <TouchableOpacity
+                key={opt.key}
+                style={[
+                  styles.payItem,
+                  { flex: 1, justifyContent: 'center' },
+                  deliveryType === opt.key && styles.payItemActive,
+                ]}
+                onPress={() => setDeliveryType(opt.key)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.payText,
+                    deliveryType === opt.key && styles.payTextActive,
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {deliveryType === 'PREORDER' ? (
+            <View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                {['Hari Ini, 16:00 WITA', 'Besok, 10:00 WITA', 'Besok, 14:00 WITA', 'Akhir Pekan, 11:00 WITA'].map((slot) => (
+                  <TouchableOpacity
+                    key={slot}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: scheduleSlot === slot ? COLORS.primary : COLORS.grayBorder,
+                      backgroundColor: scheduleSlot === slot ? COLORS.primaryLight : '#FFFFFF',
+                    }}
+                    onPress={() => setScheduleSlot(slot)}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: scheduleSlot === slot ? COLORS.primaryDark : COLORS.text }}>
+                      {slot}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TextInput
+                style={styles.input}
+                placeholder="Atau ketik jadwal manual (cth: 20 Des 2026, 13:30 WITA)"
+                placeholderTextColor={COLORS.gray}
+                value={scheduleSlot}
+                onChangeText={setScheduleSlot}
+              />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.card}>

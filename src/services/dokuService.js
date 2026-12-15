@@ -1,4 +1,4 @@
-const DEFAULT_PROXY_URL = 'http://localhost:3001/api/doku/checkout';
+const DEFAULT_PROXY_URL = 'https://jungutfreshcendol-doku.vercel.app/api/doku/checkout';
 
 export function getDokuProxyUrl() {
   return process.env.EXPO_PUBLIC_DOKU_PROXY_URL || DEFAULT_PROXY_URL;

@@ -1,10 +1,11 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView, AppState, ActivityIndicator, Alert,
+  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView, AppState, ActivityIndicator, Alert, Animated,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
 import { useApp } from '../../context/AppContext';
 import { checkDokuPaymentStatus } from '../../services/dokuService';
+import { triggerSuccessFeedback, triggerTapFeedback } from '../../utils/feedback';
 
 export default function OrderSuccessScreen({ route, navigation }) {
   const { order: initialOrder } = route.params;
@@ -13,6 +14,26 @@ export default function OrderSuccessScreen({ route, navigation }) {
   const [checking, setChecking] = useState(false);
 
   const isPaid = order.status === 'DIBAYAR' || order.status === 'SEDANG_DIKIRIM' || order.status === 'SELESAI';
+  const scaleAnim = useRef(new Animated.Value(0.6)).current;
+  const confettiAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      friction: 4,
+      tension: 80,
+      useNativeDriver: true,
+    }).start();
+    if (isPaid) {
+      triggerSuccessFeedback();
+      confettiAnim.setValue(0);
+      Animated.timing(confettiAnim, {
+        toValue: 1,
+        duration: 900,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [isPaid, scaleAnim, confettiAnim]);
 
   const handleCheckPayment = useCallback(async (silent = false) => {
     if (!order?.paymentUrl || isPaid) return;
@@ -50,9 +71,28 @@ export default function OrderSuccessScreen({ route, navigation }) {
     <View style={styles.container}>
       <StatusBar backgroundColor={COLORS.primaryDark} barStyle="light-content" />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.iconCircle}>
-          <Text style={styles.iconText}>🎉</Text>
-        </View>
+        <Animated.View style={[styles.iconCircle, { transform: [{ scale: scaleAnim }] }]}>
+          <Text style={styles.iconText}>{isPaid ? '🥳' : '🎉'}</Text>
+        </Animated.View>
+        {isPaid ? (
+          <Animated.Text
+            style={{
+              fontSize: 20,
+              marginBottom: 8,
+              opacity: confettiAnim,
+              transform: [
+                {
+                  translateY: confettiAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [12, -4],
+                  }),
+                },
+              ],
+            }}
+          >
+            🎊 ✨ Pembayaran Lunas! ✨ 🎊
+          </Animated.Text>
+        ) : null}
 
         <Text style={styles.title}>Pesanan Berhasil Dibuat!</Text>
         <Text style={styles.subtitle}>
@@ -90,6 +130,12 @@ export default function OrderSuccessScreen({ route, navigation }) {
             <Text style={styles.label}>Zona Kirim:</Text>
             <Text style={styles.val}>{order.zone}</Text>
           </View>
+          {order.deliverySchedule ? (
+            <View style={styles.row}>
+              <Text style={styles.label}>Jadwal Kirim:</Text>
+              <Text style={styles.val}>{order.deliverySchedule}</Text>
+            </View>
+          ) : null}
           <View style={styles.row}>
             <Text style={styles.label}>Metode Pembayaran:</Text>
             <Text style={styles.val}>{order.paymentMethod}</Text>
@@ -111,18 +157,30 @@ export default function OrderSuccessScreen({ route, navigation }) {
         </View>
 
         {order?.paymentUrl && !isPaid ? (
-          <TouchableOpacity
-            style={[styles.btnTrack, { backgroundColor: '#D97706', marginBottom: 10 }]}
-            onPress={() => handleCheckPayment(false)}
-            disabled={checking}
-            activeOpacity={0.85}
-          >
-            {checking ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.btnTrackText}>Cek Status Pembayaran 🔄</Text>
-            )}
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              style={[styles.btnTrack, { backgroundColor: '#D97706', marginBottom: 10 }]}
+              onPress={() => handleCheckPayment(false)}
+              disabled={checking}
+              activeOpacity={0.85}
+            >
+              {checking ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.btnTrackText}>Cek Status Pembayaran 🔄</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.btnTrack, { backgroundColor: COLORS.primaryDark, marginBottom: 10 }]}
+              onPress={() => {
+                updateOrderStatus(order.id, 'DIBAYAR');
+                Alert.alert('Pembayaran Dikonfirmasi', 'Status pesanan diperbarui menjadi Sudah Dibayar.');
+              }}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.btnTrackText}>Konfirmasi Sudah Bayar (Sandbox) ✅</Text>
+            </TouchableOpacity>
+          </>
         ) : null}
 
         <TouchableOpacity

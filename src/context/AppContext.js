@@ -225,6 +225,7 @@ export const AppProvider = ({ children }) => {
   const [lastNotifReadAt, setLastNotifReadAt] = useState(0);
   const [submissions, setSubmissions] = useState(INITIAL_SUBMISSIONS);
   const [reviews, setReviews] = useState(REVIEWS);
+  const [pointsByUser, setPointsByUser] = useState({ 'usr-customer-1': 120 });
 
   const [cart, setCart] = useState([
     {
@@ -439,11 +440,22 @@ export const AppProvider = ({ children }) => {
       prev.map((order) => {
         if (order.id !== invoiceNumber) return order;
         matched = true;
+        const shouldAwardPoints =
+          meta.canonical === ORDER_STATUS.SELESAI && !order.pointsAwarded;
+        if (shouldAwardPoints) {
+          const targetUserId = order.customerId || 'usr-customer-1';
+          const earned = Math.max(1, Math.floor((Number(order.total) || 0) / 1000));
+          setPointsByUser((p) => ({
+            ...p,
+            [targetUserId]: (p[targetUserId] || 0) + earned,
+          }));
+        }
         return {
           ...order,
           status: meta.canonical,
           statusText: options.statusText || meta.label,
           proofPhotoUrl: options.proofPhotoUrl ?? order.proofPhotoUrl ?? null,
+          pointsAwarded: order.pointsAwarded || meta.canonical === ORDER_STATUS.SELESAI,
           verifiedBy:
             meta.canonical === ORDER_STATUS.DIBAYAR
               ? options.verifiedBy || currentUser?.name || 'Admin Operasional'
@@ -857,6 +869,24 @@ export const AppProvider = ({ children }) => {
     );
   };
 
+  const userPoints = isGuest ? 0 : pointsByUser[currentUser?.id] || 0;
+  const membershipTier =
+    userPoints >= 500 ? 'Gold' : userPoints >= 200 ? 'Silver' : 'Bronze';
+
+  const redeemPoints = (pointsToUse = 100) => {
+    if (isGuest) {
+      return { ok: false, error: 'Silakan login untuk menukar poin.' };
+    }
+    if (userPoints < pointsToUse) {
+      return { ok: false, error: `Poin belum cukup (butuh ${pointsToUse} poin).` };
+    }
+    setPointsByUser((prev) => ({
+      ...prev,
+      [currentUser.id]: Math.max(0, (prev[currentUser.id] || 0) - pointsToUse),
+    }));
+    return { ok: true, discountAmount: pointsToUse * 100 };
+  };
+
   const hasPermission = (permission) => canAccessRolePermission(role, permission);
 
   const updateUserRole = (userId, nextRole) => {
@@ -1146,6 +1176,9 @@ export const AppProvider = ({ children }) => {
         createSubmission,
         reviews,
         addReview,
+        userPoints,
+        membershipTier,
+        redeemPoints,
         createOrderRefundSubmission,
         verifySubmissionByAdmin,
         approveSubmissionByOwner,

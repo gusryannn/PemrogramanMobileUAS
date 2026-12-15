@@ -7,9 +7,18 @@ import { COLORS, resolveMenuImageSource } from '../../data/menuData';
 import { useApp, getCartItemKey } from '../../context/AppContext';
 
 export default function CartScreen({ navigation }) {
-  const { cart, updateCartQty, removeFromCart, validateVoucher, activeVouchers = [] } = useApp();
+  const {
+    cart,
+    updateCartQty,
+    removeFromCart,
+    validateVoucher,
+    activeVouchers = [],
+    userPoints = 0,
+    redeemPoints,
+  } = useApp();
   const [voucher, setVoucher] = useState('');
   const [discount, setDiscount] = useState(0);
+  const [pointsDiscount, setPointsDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
 
   const subtotal = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
@@ -50,7 +59,19 @@ export default function CartScreen({ navigation }) {
     }
   };
 
-  const grandTotal = Math.max(0, subtotal - discount);
+  const totalDiscount = discount + pointsDiscount;
+  const grandTotal = Math.max(0, subtotal - totalDiscount);
+
+  const handleRedeemPoints = () => {
+    if (pointsDiscount > 0) return;
+    const res = redeemPoints?.(100);
+    if (!res?.ok) {
+      Alert.alert('Poin Belum Cukup', res?.error || 'Butuh minimal 100 poin untuk ditukar.');
+      return;
+    }
+    setPointsDiscount(res.discountAmount || 10000);
+    Alert.alert('Berhasil!', '100 Poin ditukar menjadi diskon Rp 10.000.');
+  };
 
   if (cart.length === 0) {
     return (
@@ -163,11 +184,55 @@ export default function CartScreen({ navigation }) {
             <Text style={styles.summaryLabel}>Subtotal Produk</Text>
             <Text style={styles.summaryVal}>Rp {subtotal.toLocaleString('id-ID')}</Text>
           </View>
-          {discount > 0 && (
+          <View
+            style={{
+              backgroundColor: pointsDiscount > 0 ? '#ECFDF5' : '#FFFBEB',
+              borderWidth: 1,
+              borderColor: pointsDiscount > 0 ? '#A7F3D0' : '#FDE68A',
+              paddingVertical: 10,
+              paddingHorizontal: 12,
+              borderRadius: 12,
+              marginBottom: 12,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: pointsDiscount > 0 ? '#065F46' : '#92400E' }}>
+                {pointsDiscount > 0 ? '✅ Poin Berhasil Ditukar' : `🪙 Poin Anda: ${userPoints} Poin`}
+              </Text>
+              <Text style={{ fontSize: 11, color: pointsDiscount > 0 ? '#047857' : '#B45309', marginTop: 2 }}>
+                {pointsDiscount > 0
+                  ? 'Diskon Rp 10.000 telah diterapkan'
+                  : 'Tukar 100 poin untuk diskon Rp 10.000'}
+              </Text>
+            </View>
+            {pointsDiscount === 0 ? (
+              <TouchableOpacity
+                style={{
+                  backgroundColor: userPoints >= 100 ? '#D97706' : '#E5E7EB',
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                }}
+                onPress={handleRedeemPoints}
+                disabled={userPoints < 100}
+                activeOpacity={0.8}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: userPoints >= 100 ? '#FFFFFF' : '#9CA3AF' }}>
+                  Tukar
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {totalDiscount > 0 && (
             <View style={styles.summaryRow}>
-              <Text style={[styles.summaryLabel, { color: '#059669' }]}>Diskon Promo</Text>
+              <Text style={[styles.summaryLabel, { color: '#059669' }]}>Diskon Promo & Poin</Text>
               <Text style={[styles.summaryVal, { color: '#059669' }]}>
-                -Rp {discount.toLocaleString('id-ID')}
+                -Rp {totalDiscount.toLocaleString('id-ID')}
               </Text>
             </View>
           )}
@@ -189,7 +254,7 @@ export default function CartScreen({ navigation }) {
           onPress={() =>
             navigation.navigate('Checkout', {
               subtotal,
-              discount,
+              discount: totalDiscount,
               grandTotal,
             })
           }

@@ -44,3 +44,5 @@ server/.env
 # generated native folders
 /ios
 /android
+
+.vercel
