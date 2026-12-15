@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   StatusBar,
   Alert,
+  Modal,
 } from 'react-native';
 import { COLORS } from '../../data/menuData';
 import {
@@ -162,6 +163,7 @@ export default function OwnerDashboardScreen({ navigation }) {
   const submissions = appContext.submissions || [];
   const currentUser = appContext.currentUser;
 
+  const [selectedBranch, setSelectedBranch] = useState(null);
   const metrics = computeOwnerMetrics(orders, submissions);
 
   const approvalQueuePreview = submissions
@@ -428,9 +430,36 @@ export default function OwnerDashboardScreen({ navigation }) {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Performa Cabang (Outlet)</Text>
           {[
-            { name: 'Outlet Kesiman (Pusat)', zoneKey: 'Denpasar', baseOrders: 142, baseRevenue: 5450000 },
-            { name: 'Outlet Kuta / Badung', zoneKey: 'Badung', baseOrders: 98, baseRevenue: 3920000 },
-            { name: 'Outlet Ubud / Gianyar', zoneKey: 'Gianyar', baseOrders: 76, baseRevenue: 3180000 },
+            {
+              name: 'Outlet Kesiman (Pusat)',
+              zoneKey: 'Denpasar',
+              address: 'Jl. Hayam Wuruk No. 45, Kesiman, Denpasar',
+              manager: 'Ni Kadek Suniari',
+              hours: '09:00 - 21:00 WITA',
+              topMenu: 'Cendol Gula Aren Original',
+              baseOrders: 142,
+              baseRevenue: 5450000,
+            },
+            {
+              name: 'Outlet Kuta / Badung',
+              zoneKey: 'Badung',
+              address: 'Jl. Sunset Road No. 88, Kuta, Badung',
+              manager: 'I Made Arya',
+              hours: '10:00 - 22:00 WITA',
+              topMenu: 'Cendol Durian Musang King',
+              baseOrders: 98,
+              baseRevenue: 3920000,
+            },
+            {
+              name: 'Outlet Ubud / Gianyar',
+              zoneKey: 'Gianyar',
+              address: 'Jl. Raya Ubud No. 19, Gianyar',
+              manager: 'Ni Luh Putu Sari',
+              hours: '09:30 - 20:30 WITA',
+              topMenu: 'Cendol Pandan Kelapa Muda',
+              baseOrders: 76,
+              baseRevenue: 3180000,
+            },
           ].map((branch) => {
             const liveBranchOrders = orders.filter((o) =>
               String(o.zone || '').toLowerCase().includes(branch.zoneKey.toLowerCase())
@@ -439,24 +468,89 @@ export default function OwnerDashboardScreen({ navigation }) {
             const totalBranchRevenue =
               branch.baseRevenue +
               liveBranchOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+            const avgOrder = totalBranchOrders > 0 ? Math.round(totalBranchRevenue / totalBranchOrders) : 0;
             return (
-              <BrandCard key={branch.name} style={{ marginBottom: 10, padding: 14 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 14, fontWeight: '800', color: COLORS.text }}>
-                    🏪 {branch.name}
+              <TouchableOpacity
+                key={branch.name}
+                activeOpacity={0.85}
+                onPress={() =>
+                  setSelectedBranch({
+                    ...branch,
+                    totalBranchOrders,
+                    totalBranchRevenue,
+                    avgOrder,
+                    liveCount: liveBranchOrders.length,
+                  })
+                }
+              >
+                <BrandCard style={{ marginBottom: 10, padding: 14 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: COLORS.text }}>
+                      🏪 {branch.name}
+                    </Text>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.primaryDark }}>
+                      {formatRupiah(totalBranchRevenue)}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 12, color: COLORS.textSecondary, marginTop: 4 }}>
+                    {totalBranchOrders} transaksi • +{liveBranchOrders.length} pesanan baru • Ketuk untuk detail ›
                   </Text>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.primaryDark }}>
-                    {formatRupiah(totalBranchRevenue)}
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 12, color: COLORS.textSecondary, marginTop: 4 }}>
-                  {totalBranchOrders} transaksi • +{liveBranchOrders.length} pesanan baru
-                </Text>
-              </BrandCard>
+                </BrandCard>
+              </TouchableOpacity>
             );
           })}
         </View>
       </ScrollView>
+
+      <Modal visible={Boolean(selectedBranch)} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20 }}>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: COLORS.text }}>
+              🏪 {selectedBranch?.name}
+            </Text>
+            <Text style={{ fontSize: 12, color: COLORS.textSecondary, marginTop: 4, marginBottom: 14 }}>
+              {selectedBranch?.address}
+            </Text>
+            {[
+              { label: 'Kepala Cabang', value: selectedBranch?.manager },
+              { label: 'Jam Operasional', value: selectedBranch?.hours },
+              { label: 'Total Omzet', value: formatRupiah(selectedBranch?.totalBranchRevenue || 0) },
+              { label: 'Total Transaksi', value: `${selectedBranch?.totalBranchOrders || 0} transaksi` },
+              { label: 'Pesanan Baru (Live)', value: `${selectedBranch?.liveCount || 0} pesanan` },
+              { label: 'Rata-rata Order', value: formatRupiah(selectedBranch?.avgOrder || 0) },
+              { label: 'Menu Terlaris', value: selectedBranch?.topMenu },
+            ].map((row) => (
+              <View
+                key={row.label}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  paddingVertical: 7,
+                  borderBottomWidth: 1,
+                  borderBottomColor: COLORS.grayBorder,
+                }}
+              >
+                <Text style={{ fontSize: 12, color: COLORS.textSecondary }}>{row.label}</Text>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.text, maxWidth: '58%', textAlign: 'right' }}>
+                  {row.value}
+                </Text>
+              </View>
+            ))}
+            <TouchableOpacity
+              style={{
+                marginTop: 16,
+                backgroundColor: COLORS.primary,
+                paddingVertical: 11,
+                borderRadius: 12,
+                alignItems: 'center',
+              }}
+              onPress={() => setSelectedBranch(null)}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>Tutup</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
