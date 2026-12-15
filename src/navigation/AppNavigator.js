@@ -29,6 +29,7 @@ import ContactScreen from '../screens/customer/ContactScreen';
 
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
 import AdminOrdersScreen from '../screens/admin/AdminOrdersScreen';
+import AdminMenuManageScreen from '../screens/admin/AdminMenuManageScreen';
 import AdminSubmissionsScreen from '../screens/admin/AdminSubmissionsScreen';
 import OwnerDashboardScreen from '../screens/superadmin/OwnerDashboardScreen';
 import OwnerApprovalScreen from '../screens/superadmin/OwnerApprovalScreen';
@@ -73,6 +74,7 @@ const ADMIN_TABS = [
     headerTitle: 'Kelola Menu & Stok',
     icon: '📋',
     taskId: 'M06-admin-T05',
+    component: AdminMenuManageScreen,
     summary: 'Pengelolaan ketersediaan menu (Tersedia/Habis) serta pembaruan harga dasar produk.',
   },
 ];
