@@ -121,3 +121,24 @@ Setiap modul di bawah ini memiliki `spec.md` (spesifikasi fungsional, data model
 - Alur bisnis **Customer mengajukan → Admin memeriksa/memverifikasi → Super Admin (Owner) melakukan approval** dapat disimulasikan secara *end-to-end* di aplikasi.
 - Seluruh layar baru untuk Admin & Super Admin mematuhi token desain pada `docs/brand-guide.md`.
 - Lulus pemeriksaan `npx expo lint` / validasi sintaks dan terhubung ke GitHub Project Board berbasis SDD.
+
+
+---
+
+## Fitur Tambahan & Integrasi Terbaru (Implemented)
+
+- **Payment Gateway DOKU Sandbox (Vercel Serverless API):**
+  - Endpoint `POST /api/doku/checkout` (`api/doku/checkout.js`) dan `GET /api/doku/status/[invoiceNumber]` (`api/doku/status/[invoiceNumber].js`) ter-deploy di `https://jungutfreshcendol-doku.vercel.app`.
+  - Terintegrasi dengan `CheckoutScreen.js` (non-COD) dan `OrderSuccessScreen.js` (cek status otomatis saat kembali ke aplikasi + tombol konfirmasi sandbox).
+- **Sistem Poin & Membership (Loyalty Program):**
+  - Perolehan poin otomatis saat pesanan berstatus `SELESAI`, tier membership (`Bronze`, `Silver`, `Gold`) di `ProfileScreen.js`, dan penukaran `100 poin = Rp 10.000` di `CartScreen.js`.
+- **Analitik Performa Cabang (Owner):**
+  - Kartu perbandingan omzet dan transaksi per cabang (Kesiman, Kuta/Badung, Ubud/Gianyar) di `OwnerDashboardScreen.js` lengkap dengan modal detail cabang.
+- **Pre-Order & Penjadwalan Pengiriman:**
+  - Pilihan **Kirim Sekarang** atau **Pre-Order** (slot cepat maupun input jadwal manual) di `CheckoutScreen.js`.
+- **GPS Checkout & Peta Live Kurir:**
+  - Tombol **Gunakan Lokasi Saat Ini (GPS)** (`expo-location`) di `CheckoutScreen.js` serta peta **Live GPS Kurir** (`react-native-maps`) di `OrderTrackScreen.js`.
+- **Live Chat Foto Galeri & Ulasan Terverifikasi:**
+  - Upload foto dari galeri (`expo-image-picker`) pada chat pelanggan–admin (`OrderTrackScreen.js` & `AdminOrdersScreen.js`), serta form ulasan di `HomeScreen.js` khusus akun yang sudah pernah berbelanja.
+- **Efek Haptic & Animasi Perayaan:**
+  - Feedback getar (`expo-haptics` via `src/utils/feedback.js`) dan animasi perayaan pembayaran lunas di `OrderSuccessScreen.js`.

@@ -59,3 +59,16 @@ Aplikasi memiliki total 15 layar yang terbagi ke dalam alur navigasi Stack dan B
    npx expo start
    ```
 3. Tekan **`a`** di terminal untuk membuka di Android Emulator, atau scan QR code menggunakan aplikasi **Expo Go** di HP.
+
+
+---
+
+## Fitur Tambahan & Integrasi Terbaru
+
+- **DOKU Sandbox Payment Gateway (Vercel Serverless):** `api/doku/checkout.js` & `api/doku/status/[invoiceNumber].js` (`https://jungutfreshcendol-doku.vercel.app`).
+- **Sistem Poin & Membership:** Poin otomatis saat pesanan `SELESAI`, tier membership di `ProfileScreen`, dan tukar 100 poin (`-Rp 10.000`) di `CartScreen`.
+- **Analitik & Detail Cabang (Owner):** Performa per cabang + modal detail cabang di `OwnerDashboardScreen`.
+- **Pre-Order & Jadwal Pengiriman:** Pilihan **Kirim Sekarang** atau **Pre-Order** (slot cepat & input manual) di `CheckoutScreen`.
+- **GPS & Peta Kurir:** Tombol GPS alamat di `CheckoutScreen` (`expo-location`) dan peta simulasi kurir di `OrderTrackScreen` (`react-native-maps`).
+- **Live Chat Galeri & Ulasan Terverifikasi:** Kirim foto galeri (`expo-image-picker`) di chat pelanggan–admin, serta form ulasan khusus akun yang sudah berbelanja.
+- **Haptic & Animasi Perayaan:** Feedback `expo-haptics` dan animasi pembayaran lunas di `OrderSuccessScreen`.
