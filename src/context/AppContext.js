@@ -1,5 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { MENU_DATA } from '../data/menuData';
+import { MENU_DATA, isMenuItemAvailable } from '../data/menuData';
 import {
   ROLES,
   GUEST_USER,
@@ -19,8 +19,39 @@ import { readStoredJson, writeStoredJson, STORAGE_KEYS } from '../utils/storage'
 
 const AppContext = createContext();
 
+const buildInitialMenuItems = () =>
+  MENU_DATA.map((item) => ({
+    ...item,
+    available: isMenuItemAvailable(item),
+  }));
+
+const hydrateMenuItems = (savedMenuItems) => {
+  if (!Array.isArray(savedMenuItems) || savedMenuItems.length === 0) {
+    return buildInitialMenuItems();
+  }
+  const savedById = new Map(savedMenuItems.map((item) => [item.id, item]));
+  const baseIds = new Set(MENU_DATA.map((item) => item.id));
+  const mergedBase = MENU_DATA.map((baseItem) => {
+    const saved = savedById.get(baseItem.id);
+    if (!saved) {
+      return { ...baseItem, available: isMenuItemAvailable(baseItem) };
+    }
+    return {
+      ...baseItem,
+      ...saved,
+      image: baseItem.image || saved.image || '',
+      available: isMenuItemAvailable(saved),
+    };
+  });
+  const extraItems = savedMenuItems
+    .filter((item) => !baseIds.has(item.id))
+    .map((item) => ({ ...item, available: isMenuItemAvailable(item) }));
+  return [...mergedBase, ...extraItems];
+};
+
 export const AppProvider = ({ children }) => {
   const [isHydrated, setIsHydrated] = useState(false);
+  const [menuItems, setMenuItems] = useState(buildInitialMenuItems);
   const [users, setUsers] = useState(INITIAL_USERS);
   const [currentUser, setCurrentUser] = useState(GUEST_USER);
   const [chatMessagesByOrder, setChatMessagesByOrder] = useState(INITIAL_CHATS);
@@ -82,17 +113,48 @@ export const AppProvider = ({ children }) => {
     },
   ]);
 
+  const toggleMenuAvailability = (menuId) => {
+    setMenuItems((prev) =>
+      prev.map((item) =>
+        item.id === menuId ? { ...item, available: !isMenuItemAvailable(item) } : item
+      )
+    );
+  };
+
+  const setMenuAvailability = (menuId, available) => {
+    setMenuItems((prev) =>
+      prev.map((item) => (item.id === menuId ? { ...item, available: Boolean(available) } : item))
+    );
+  };
+
+  const updateMenuItem = (menuId, updates) => {
+    setMenuItems((prev) =>
+      prev.map((item) => (item.id === menuId ? { ...item, ...updates } : item))
+    );
+  };
+
   const addToCart = (product, qty = 1, note = '', selectedTopping = '') => {
+    if (!product) {
+      return { ok: false, error: 'Menu tidak ditemukan.' };
+    }
+    const liveItem = menuItems.find((item) => item.id === product.id);
+    if (!isMenuItemAvailable(liveItem || product) || !isMenuItemAvailable(product)) {
+      return { ok: false, error: 'Menu sedang habis dan tidak dapat dipesan.' };
+    }
     setCart((prevCart) => {
       const existingIndex = prevCart.findIndex((item) => item.id === product.id);
       if (existingIndex > -1) {
         const updated = [...prevCart];
-        updated[existingIndex].qty += qty;
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          qty: updated[existingIndex].qty + qty,
+        };
         return updated;
       } else {
         return [...prevCart, { ...product, qty, note, selectedTopping }];
       }
     });
+    return { ok: true };
   };
 
   const updateCartQty = (id, delta) => {
@@ -346,6 +408,9 @@ export const AppProvider = ({ children }) => {
     (async () => {
       const saved = await readStoredJson(STORAGE_KEYS.APP_STATE, null);
       if (active && saved) {
+        if (Array.isArray(saved.menuItems) && saved.menuItems.length > 0) {
+          setMenuItems(hydrateMenuItems(saved.menuItems));
+        }
         if (Array.isArray(saved.users) && saved.users.length > 0) setUsers(saved.users);
         if (saved.currentUser) setCurrentUser(saved.currentUser);
         if (Array.isArray(saved.cart)) setCart(saved.cart);
@@ -364,6 +429,7 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     if (!isHydrated) return;
     writeStoredJson(STORAGE_KEYS.APP_STATE, {
+      menuItems,
       users,
       currentUser,
       cart,
@@ -374,6 +440,7 @@ export const AppProvider = ({ children }) => {
     });
   }, [
     isHydrated,
+    menuItems,
     users,
     currentUser,
     cart,
@@ -397,6 +464,10 @@ export const AppProvider = ({ children }) => {
         registerCustomer,
         logout,
         hasPermission,
+        menuItems,
+        toggleMenuAvailability,
+        setMenuAvailability,
+        updateMenuItem,
         cart,
         addToCart,
         updateCartQty,
